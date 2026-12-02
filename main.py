@@ -16,6 +16,8 @@ v2에서 바뀐 점 (과제6 오류 분석 결과 반영, 코드에서 [v2]로 �
   5. 승인번호 라벨 확장(승인No, Approval No 등) + '주문승인번호'는 제외 + 번호에 숫자 필수
   6. 총액 키워드 확장(받을금액 등) + 우선순위로 선택 + '합계수량'·'할인합계' 줄 제외
   7. 검산: '포인트 사용' 차감 인식, '할인금액' 요약줄이 할인 내역의 합이면 중복으로 보고 제외
+     (Claude Code 검토 후 수정: 처음에는 '적립 포인트'처럼 '포인트'가 들어간 줄을 모두 뺐고,
+      요약줄을 내역 합과 비교하지 않고 항상 무시했음. 지금은 합과 다르면 별도 할인으로 함께 차감)
   8. 승인번호·총액이 모두 없고 금액 일부만 보이면 '잘린 문서'로 보고 담당자 확인
   9. 결과 폴더를 실행 조건별로 분리 (과제5에서 결과가 덮어써진 문제)
  [v2-실사] 실제 영수증 2장 검증에서 나온 오류 반영
@@ -61,7 +63,8 @@ VAT_KEYS = ["부가세"]
 VAT_SUPPLY_LABEL = re.compile("부가세(" + "|".join(SUPPLY_KEYS) + ")")   # [v2-실사] '부가세과세물품가액' 라벨
 BASE_KEYS = ["주문금액", "음식값"]
 DELIVERY_KEYS = ["배달팁", "배달비"]
-DISCOUNT_KEYS = ["할인", "포인트사용", "포인트", "적립금사용"]     # [v2] 포인트 사용도 차감
+DISCOUNT_KEYS = ["할인", "포인트사용", "사용포인트", "적립금사용"]   # [v2] 포인트는 '사용'한 줄만 차감
+                                                                  # ('적립 포인트 300', '잔여포인트'는 빼지 않음)
 DISCOUNT_SUMMARY = ["할인금액", "총할인", "할인합계"]               # [v2] 할인 내역의 합계 줄
 
 # [v2] 승인번호 라벨: '주문승인번호'는 제외. 값은 4자 이상이고 숫자를 포함해야 함
@@ -339,12 +342,18 @@ def judge(lines, approved, threshold=CONF_THRESHOLD, low_share=0.0):
         items = [f["기본금액"]] + ([f["배달비"]] if f["배달비"] else [])
         disc = f["할인"]
         summ = f["할인요약"]
-        # [v2] 할인 요약줄: 내역 합과 같으면 중복이므로 무시, 내역이 없으면 요약줄을 사용
-        if summ and summ[3] and not disc:
-            disc = [summ]
+        extra = []   # 내역과 별도로 함께 빼는 할인 요약줄
+        # [v2] 할인 요약줄: 내역이 없으면 요약줄을 사용, 내역 합과 같으면 중복이므로 제외,
+        #      합과 다르면 중복이 아니므로 별도 할인으로 함께 차감 (오독이면 검산 불일치 → 담당자 확인)
+        if summ and summ[3]:
+            if not disc:
+                disc = [summ]
+            elif summ[0] != sum(p[0] for p in disc if p[3]):
+                extra = [summ]
         if all(p[3] for p in items + disc):
-            calc = sum(p[0] for p in items) - sum(p[0] for p in disc)
-            expr = " + ".join(f"{p[0]:,}" for p in items) + "".join(f" - {p[0]:,}" for p in disc)
+            calc = sum(p[0] for p in items) - sum(p[0] for p in disc + extra)
+            expr = (" + ".join(f"{p[0]:,}" for p in items) + "".join(f" - {p[0]:,}" for p in disc)
+                    + "".join(f" - {p[0]:,}(할인 요약줄)" for p in extra))
             check = (f"{expr} = {calc:,}", calc == value)
         else:
             check = ("항목 금액 형식 오류", False)
