@@ -19,7 +19,7 @@ plt.rcParams["font.family"] = "Malgun Gothic"
 plt.rcParams["axes.unicode_minus"] = False
 
 V1, V2 = "#9aa4b1", "#2f6fdb"
-SET_NAMES = {"dev": "기존 14건\n(과제5)", "eval": "평가셋 28건\n(분석·개선용)", "holdout": "홀드아웃 10건\n(개선 후 1회)",
+SET_NAMES = {"dev": "기존 14건\n(과제5)", "eval": "평가셋 28건\n(분석·개선용)", "holdout": "홀드아웃 10건\n(회귀 재평가 포함)",
              "stress": "스트레스 6건\n(개선 후 제작)"}
 LABELS = ["정상", "추가 증빙 필요", "담당자 확인"]
 

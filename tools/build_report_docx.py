@@ -102,6 +102,11 @@ def add_table(doc, rows):
             add_inline(p, row[ci] if ci < len(row) else "", size=9, bold=(ri == 0))
             if ri == 0:
                 shade(cell, "EEF3FB")
+                p.paragraph_format.keep_with_next = True   # 머리글 행이 쪽 끝에 혼자 남지 않게 첫 행과 붙임
+    for row in t.rows:   # 한 행이 두 쪽에 걸쳐 갈라지지 않게
+        cs = OxmlElement("w:cantSplit")
+        cs.set(qn("w:val"), "true")
+        row._tr.get_or_add_trPr().append(cs)
     # 머리글 행 반복
     trpr = t.rows[0]._tr.get_or_add_trPr()
     h = OxmlElement("w:tblHeader")
