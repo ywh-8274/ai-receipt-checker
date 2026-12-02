@@ -47,6 +47,14 @@
   },
   "by_category": {
    "기본": "14/14"
+  },
+  "meta": {
+   "module": "v1/main_v1.py",
+   "module_sha1": "4e10f8154a24",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "base",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "eval": {
@@ -114,6 +122,14 @@
    "새 양식": "1/7",
    "열화": "9/12",
    "함정": "2/4"
+  },
+  "meta": {
+   "module": "v1/main_v1.py",
+   "module_sha1": "4e10f8154a24",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "base",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "holdout": {
@@ -176,6 +192,14 @@
    "새 양식": "0/3",
    "열화": "2/2",
    "함정": "0/2"
+  },
+  "meta": {
+   "module": "v1/main_v1.py",
+   "module_sha1": "4e10f8154a24",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "base",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "stress": {
@@ -235,6 +259,14 @@
    "새 양식": "0/1",
    "열화": "1/2",
    "함정": "1/2"
+  },
+  "meta": {
+   "module": "v1/main_v1.py",
+   "module_sha1": "4e10f8154a24",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "base",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "real": {

@@ -27,6 +27,11 @@ v2에서 바뀐 점 (과제6 오류 분석 결과 반영, 코드에서 [v2]로 �
  11. 부가세만 잘못 읽힌 경우(3,300→3,306): 공급가액의 10%로 계산하면 총액과 맞고, 판독값과 10% 계산값의
      차이가 작으면(계산값의 1% 또는 9원 이내) 검산 통과로 보고 근거에 표시
      (Codex 교차 검토 후 허용 범위를 '총액의 1%'에서 좁힘: 9,000 vs 10,000도 통과되던 문제)
+ [검토] Claude Code 코드 검토에서 나온 문제 반영 (가상 58건 결과는 바뀌지 않음)
+ 12. 총액 키워드 'TOTAL'이 'SUBTOTAL' 줄에 걸려 소계를 총액으로 읽던 문제
+ 13. '부가가치세' 표기도 부가세로 인식. '부가세 포함' 같은 안내 문구가 있는 줄은 부가세 줄로 보지 않음
+ 14. 휴대폰 사진의 EXIF 회전 정보 반영: PaddleOCR(OpenCV)은 EXIF대로 세워서 읽는데 PIL은 그대로 열어,
+     방향 재판독과 박스 그림이 첫 판독과 다른 방향의 이미지를 쓰던 문제
 
 사용법
   한 장 : python main.py data/S01_delivery_app.png 35500
@@ -43,7 +48,7 @@ import statistics
 import sys
 import time
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -57,10 +62,11 @@ OCR_KEY = f"v2_rotfallback2_{DET}"                    # evaluate.py가 OCR 캐�
 # 금액 항목 키워드 (띄어쓰기를 없앤 뒤 비교). [v2] 총액은 앞쪽 키워드를 우선한다.
 TOTAL_KEYS = ["총결제금액", "결제금액", "합계금액", "총금액", "받을금액", "받은금액", "청구금액",
               "합계", "TOTAL"]
-TOTAL_SKIP = ["수량", "할인", "포인트"]           # [v2] '합계수량 7', '할인합계' 줄은 총액이 아님
+TOTAL_SKIP = ["수량", "할인", "포인트", "SUBTOTAL", "SUB-TOTAL"]   # [v2] '합계수량 7', '할인합계' 줄은 총액이 아님
+                                                                 # [검토] 'SUBTOTAL'(소계)도 총액이 아님
 SUPPLY_KEYS = ["공급가액", "과세물품가액", "과세금액", "과세물품", "물품가액"]
-VAT_KEYS = ["부가세"]
-VAT_SUPPLY_LABEL = re.compile("부가세(" + "|".join(SUPPLY_KEYS) + ")")   # [v2-실사] '부가세과세물품가액' 라벨
+VAT_KEYS = ["부가세", "부가가치세"]   # [검토] '부가가치세' 표기 추가
+VAT_SUPPLY_LABEL = re.compile("(부가세|부가가치세)(" + "|".join(SUPPLY_KEYS) + ")")   # [v2-실사] '부가세과세물품가액' 라벨
 BASE_KEYS = ["주문금액", "음식값"]
 DELIVERY_KEYS = ["배달팁", "배달비"]
 DISCOUNT_KEYS = ["할인", "포인트사용", "사용포인트", "적립금사용"]   # [v2] 포인트는 '사용'한 줄만 차감
@@ -118,7 +124,7 @@ def load_engine(name="paddle"):
         run.last_angle = 0
         if ocr_quality(items) <= LOW_SHARE:
             return items
-        im = Image.open(path).convert("RGB")
+        im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")   # [검토] OpenCV처럼 EXIF 회전 적용
         best = (orient_score(items), 0, items)
         for angle in (90, 270, 180):
             arr = np.asarray(im.rotate(angle, expand=True))[:, :, ::-1].copy()   # RGB → BGR
@@ -253,7 +259,7 @@ def find_total(lines):
     for key in TOTAL_KEYS:
         for line in lines:
             text = joined(line)
-            if key.upper() in text.upper() and not any(x in text for x in TOTAL_SKIP):
+            if key.upper() in text.upper() and not any(x in text.upper() for x in TOTAL_SKIP):
                 a = find_amount(line, [key])
                 if a:
                     return a
@@ -277,8 +283,9 @@ def judge(lines, approved, threshold=CONF_THRESHOLD, low_share=0.0):
         for name, keys in [("공급가액", SUPPLY_KEYS), ("부가세", VAT_KEYS),
                            ("기본금액", BASE_KEYS), ("배달비", DELIVERY_KEYS)]:
             if f[name] is None and any(k in text for k in keys):
-                if name == "부가세" and VAT_SUPPLY_LABEL.search(text):
+                if name == "부가세" and (VAT_SUPPLY_LABEL.search(text) or "포함" in text):
                     continue   # [v2-실사] '부가세 과세물품가액 76,000'은 공급가액 줄 ('공급가액 10,000 부가세 1,000'은 해당 없음)
+                               # [검토] '합계(부가가치세 포함) 33,000'도 부가세 줄이 아님
                 f[name] = find_amount(line, keys)
         if any(k in text for k in DISCOUNT_SUMMARY):
             f["할인요약"] = find_amount(line, DISCOUNT_SUMMARY)
@@ -377,7 +384,7 @@ def analyze(items, approved, threshold=CONF_THRESHOLD):
 
 # ------------------------------------------------------------------ 4. 결과 출력
 def draw_boxes(path, items, out_path, threshold=CONF_THRESHOLD, angle=0):
-    im = Image.open(path).convert("RGB")
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")   # [검토] OCR 좌표와 같은 방향으로 염
     if angle:   # [v2] 방향 보정된 좌표에 맞게 이미지도 돌림
         im = im.rotate(angle, expand=True)
     d = ImageDraw.Draw(im)

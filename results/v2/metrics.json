@@ -47,6 +47,14 @@
   },
   "by_category": {
    "기본": "14/14"
+  },
+  "meta": {
+   "module": "main.py",
+   "module_sha1": "a35b15f2c5e8",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "v2_rotfallback2_server",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "eval": {
@@ -100,6 +108,14 @@
    "새 양식": "7/7",
    "열화": "12/12",
    "함정": "4/4"
+  },
+  "meta": {
+   "module": "main.py",
+   "module_sha1": "a35b15f2c5e8",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "v2_rotfallback2_server",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "holdout": {
@@ -154,6 +170,14 @@
    "새 양식": "3/3",
    "열화": "2/2",
    "함정": "2/2"
+  },
+  "meta": {
+   "module": "main.py",
+   "module_sha1": "a35b15f2c5e8",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "v2_rotfallback2_server",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "stress": {
@@ -212,6 +236,14 @@
    "새 양식": "0/1",
    "열화": "2/2",
    "함정": "0/2"
+  },
+  "meta": {
+   "module": "main.py",
+   "module_sha1": "a35b15f2c5e8",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "v2_rotfallback2_server",
+   "det": "server",
+   "threshold": 0.85
   }
  },
  "real": {
@@ -263,6 +295,14 @@
   "by_category": {
    "실사 변형": "3/3",
    "실사 원본": "2/2"
+  },
+  "meta": {
+   "module": "main.py",
+   "module_sha1": "a35b15f2c5e8",
+   "evaluate_sha1": "7c4d518dfc84",
+   "ocr_key": "v2_rotfallback2_server",
+   "det": "server",
+   "threshold": 0.85
   }
  }
 }
