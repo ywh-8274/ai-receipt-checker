@@ -1,0 +1,11 @@
+﻿sample_id,image_file,approved_amount,expected_result,expected_total,category,receipt_type,description
+H01,data_holdout/H01_pg_rot.png,3500,정상,3500,열화,카드 매출전표(PG사 표),S07을 6도 회전
+H02,data_holdout/H02_fee_blur.png,3500,정상,3500,열화,배달비 영수증,S04를 절반 크기 + 흐림
+H03,data_holdout/H03_paper_qty_no.jpg,30000,정상,30000,새 양식,종이 영수증 사진(식당),'합계수량' 줄 + 승인 라벨 'NO.' + 5도 기울기
+H04,data_holdout/H04_app_points.png,26000,정상,26000,새 양식,배달 영수증(앱 캡처),쿠폰할인 + 포인트 사용 차감
+H05,data_holdout/H05_paper_receive.jpg,11800,정상,11800,새 양식,종이 영수증 사진(베이커리),총액 표기가 '받을금액'뿐
+H06,data_holdout/H06_order_confirm.png,10000,추가 증빙 필요,10000,함정,카페 주문확인증,'주문승인번호' 있음. 결제 영수증 아님
+H07,data_holdout/H07_slip_cancel.png,22000,추가 증빙 필요,22000,함정,카드 취소 전표,취소 전표 제출
+H08,data_holdout/H08_slip_diff.png,55000,추가 증빙 필요,50000,기본,카드 매출전표(문서형),"승인금액 55,000과 증빙 50,000 차액 5,000"
+H09,data_holdout/H09_paper_faded.jpg,18000,담당자 확인,18000,담당자 확인,종이 영수증 사진(바램),합계·품목 금액이 바래 안 보임
+H10,data_holdout/H10_app_crop.png,33000,담당자 확인,33000,담당자 확인,"카드 매출전표(앱 캡처, 잘림)",윗부분만 캡처되어 금액이 없음

@@ -2,3 +2,10 @@
 *.[zZ][iI][pP]
 __pycache__/
 *.py[cod]
+cache/
+
+# 실제 영수증 (법인카드번호·승인번호 포함) — git·제출 ZIP 제외
+data_real/
+results/*/real_*
+output/*real*
+report/~$*

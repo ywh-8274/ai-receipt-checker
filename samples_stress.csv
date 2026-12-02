@@ -1,0 +1,7 @@
+﻿sample_id,image_file,approved_amount,expected_result,expected_total,category,receipt_type,description
+X01,data_stress/X01_paper_rot30.jpg,20500,정상,20500,열화,종이 영수증 사진(카페),30도로 크게 기울어짐 (평가셋은 최대 15도)
+X02,data_stress/X02_paper_newlabel.jpg,9000,정상,9000,새 양식,종이 영수증 사진(김밥),"총액 라벨 '결제액', 승인번호 라벨 '승인'만 있음 (사전에 없는 표기)"
+X03,data_stress/X03_paper_cancel_notice.jpg,20000,정상,20000,함정,종이 영수증 사진(식당),정상 영수증인데 하단 안내문에 '승인취소' 단어가 있음
+X04,data_stress/X04_slip_masked_appr.png,11000,담당자 확인,11000,담당자 확인,카드 매출전표(승인번호 가림),승인번호가 별표로 가려져 있음 → 카드사 내역으로 확인 필요
+X05,data_stress/X05_slip_dark_blur.png,33000,정상,33000,열화,카드 매출전표(앱 캡처),어둡고 흐림을 함께 적용
+X06,data_stress/X06_paper_cash.jpg,7500,추가 증빙 필요,7500,함정,현금 결제 영수증,카드가 아닌 현금 결제(현금영수증 승인번호) → 법인카드 증빙 아님

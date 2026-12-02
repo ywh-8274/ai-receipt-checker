@@ -58,3 +58,27 @@ python main.py --csv samples.csv --threshold 0.97
 
 ※ 모든 영수증 이미지는 실제 영수증이 아닌 과제 시연용 가상 문서다.
 ※ `tools/`의 코드는 데이터를 만든 환경 기준 경로로 작성되어 있어, 다시 실행하려면 경로 수정이 필요하다.
+
+## 과제6: 평가 및 개선 (v2)
+
+과제5 버전(v1)은 `v1/main_v1.py`와 `hw5` 브랜치(git 태그 `v1-hw5`, 과제5 제출 상태 그대로)로 보존했고, `main.py`는 개선판(v2)이다.
+
+```powershell
+python tools/make_eval_set.py                                   # 평가 이미지 생성
+python evaluate.py --version v1 --sets dev,eval,holdout,stress  # 개선 전
+python evaluate.py --version v2 --sets dev,eval,holdout,stress  # 개선 후
+python evaluate.py --version v2 --det mobile --sets dev,eval,holdout,stress   # 가벼운 검출 모델
+python tools/make_report_figs.py                                # report/ 그림·비교표
+```
+
+| 세트 | 건수 | v1 정확도 | v2 정확도 | 잘못된 정상 v1 → v2 |
+|---|---|---|---|---|
+| 기존 (과제5) | 14 | 100% | 100% | 0 → 0 |
+| 평가셋 (분석·개선용) | 28 | 46% | 100% | 2 → 0 |
+| 홀드아웃 (개선 후 1회) | 10 | 50% | 100% | 2 → 0 |
+| 스트레스 (개선 후 제작) | 6 | 33% | 33% | 1 → 1 |
+| 실제 영수증 (실물 2장 + 변형 3건) | 5 | 0% | 0% → 규칙 2개 수정 후 100% | 0 → 0 |
+
+실제 영수증(`data_real/`)은 법인카드번호·승인번호가 있어 저장소와 제출 파일에서 제외했다. 보고서에는 카드번호·승인번호와 대표자 이름·전화번호를 가린 그림(`report/fig7_real_masked.png`)만 넣었다.
+
+오류 분석, 개선 방법, 실패한 시도, 남은 한계는 `report/과제6_보고서.md`(제출용: 같은 이름의 `.pdf`, `.docx` — `report/과제6)AI 모델 평가 및 개선_2026116772_양우희`)에 정리했다.
