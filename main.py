@@ -19,8 +19,12 @@ v2에서 바뀐 점 (과제6 오류 분석 결과 반영, 코드에서 [v2]로 �
   8. 승인번호·총액이 모두 없고 금액 일부만 보이면 '잘린 문서'로 보고 담당자 확인
   9. 결과 폴더를 실행 조건별로 분리 (과제5에서 결과가 덮어써진 문제)
  [v2-실사] 실제 영수증 2장 검증에서 나온 오류 반영
- 10. '부가세 과세물품가액'처럼 공급가액 키워드가 함께 있는 줄은 부가세 줄로 보지 않음
- 11. 부가세만 잘못 읽힌 경우(3,300→3,306): 공급가액의 10%로 계산하면 총액과 맞으면 검산 통과로 보고 근거에 표시
+ 10. '부가세 과세물품가액'처럼 '부가세' 바로 뒤에 공급가액 키워드가 붙은 라벨은 부가세 줄로 보지 않음
+     (Codex 교차 검토 후 범위를 좁힘: 처음에는 두 키워드가 한 줄에 있기만 하면 건너뛰어,
+      '공급가액 10,000 부가세 1,000'처럼 한 줄에 쓰는 양식에서 검산이 빠졌음)
+ 11. 부가세만 잘못 읽힌 경우(3,300→3,306): 공급가액의 10%로 계산하면 총액과 맞고, 판독값과 10% 계산값의
+     차이가 작으면(계산값의 1% 또는 9원 이내) 검산 통과로 보고 근거에 표시
+     (Codex 교차 검토 후 허용 범위를 '총액의 1%'에서 좁힘: 9,000 vs 10,000도 통과되던 문제)
 
 사용법
   한 장 : python main.py data/S01_delivery_app.png 35500
@@ -54,6 +58,7 @@ TOTAL_KEYS = ["총결제금액", "결제금액", "합계금액", "총금액", "�
 TOTAL_SKIP = ["수량", "할인", "포인트"]           # [v2] '합계수량 7', '할인합계' 줄은 총액이 아님
 SUPPLY_KEYS = ["공급가액", "과세물품가액", "과세금액", "과세물품", "물품가액"]
 VAT_KEYS = ["부가세"]
+VAT_SUPPLY_LABEL = re.compile("부가세(" + "|".join(SUPPLY_KEYS) + ")")   # [v2-실사] '부가세과세물품가액' 라벨
 BASE_KEYS = ["주문금액", "음식값"]
 DELIVERY_KEYS = ["배달팁", "배달비"]
 DISCOUNT_KEYS = ["할인", "포인트사용", "포인트", "적립금사용"]     # [v2] 포인트 사용도 차감
@@ -269,8 +274,8 @@ def judge(lines, approved, threshold=CONF_THRESHOLD, low_share=0.0):
         for name, keys in [("공급가액", SUPPLY_KEYS), ("부가세", VAT_KEYS),
                            ("기본금액", BASE_KEYS), ("배달비", DELIVERY_KEYS)]:
             if f[name] is None and any(k in text for k in keys):
-                if name == "부가세" and any(k in text for k in SUPPLY_KEYS):
-                    continue   # [v2-실사] '부가세 과세물품가액 76,000'은 공급가액 줄
+                if name == "부가세" and VAT_SUPPLY_LABEL.search(text):
+                    continue   # [v2-실사] '부가세 과세물품가액 76,000'은 공급가액 줄 ('공급가액 10,000 부가세 1,000'은 해당 없음)
                 f[name] = find_amount(line, keys)
         if any(k in text for k in DISCOUNT_SUMMARY):
             f["할인요약"] = find_amount(line, DISCOUNT_SUMMARY)
@@ -324,7 +329,8 @@ def judge(lines, approved, threshold=CONF_THRESHOLD, low_share=0.0):
             check = (f"{parts[0][0]:,} + {parts[1][0]:,} = {calc:,}", calc == value)
             vat10 = round(parts[0][0] * 0.1)
             # [v2-실사] 부가세 한 줄만 잘못 읽힌 경우: 공급가액의 10%로 맞고, 판독값과 차이가 작을 때만 인정
-            if calc != value and abs(parts[0][0] + vat10 - value) <= 1 and abs(parts[1][0] - vat10) <= value * 0.01:
+            # (차이 기준은 총액이 아니라 부가세 계산값의 1%, 최소 9원 → 3,306 vs 3,300은 통과, 9,000 vs 10,000은 불통과)
+            if calc != value and abs(parts[0][0] + vat10 - value) <= 1 and abs(parts[1][0] - vat10) <= max(9, vat10 * 0.01):
                 check = (f"{parts[0][0]:,} + {vat10:,}(공급가액의 10%) = {parts[0][0] + vat10:,} "
                          f"[부가세 판독값 {parts[1][0]:,}은 오독으로 추정]", True)
         else:

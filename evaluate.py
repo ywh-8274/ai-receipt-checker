@@ -51,7 +51,7 @@ def read_samples(files):
 
 def metrics(rows):
     n = len(rows)
-    per = {}
+    per, raw_f1 = {}, {}
     for lab in LABELS:
         tp = sum(r["expected"] == lab and r["verdict"] == lab for r in rows)
         fp = sum(r["expected"] != lab and r["verdict"] == lab for r in rows)
@@ -59,6 +59,7 @@ def metrics(rows):
         p = tp / (tp + fp) if tp + fp else 0.0
         rc = tp / (tp + fn) if tp + fn else 0.0
         f1 = 2 * p * rc / (p + rc) if p + rc else 0.0
+        raw_f1[lab] = f1   # macro-F1은 반올림 전 값으로 평균 (Codex 교차 검토 반영)
         per[lab] = {"precision": round(p, 3), "recall": round(rc, 3), "f1": round(f1, 3),
                     "support": tp + fn}
     present = [lab for lab in LABELS if per[lab]["support"] > 0]
@@ -66,7 +67,7 @@ def metrics(rows):
     return {
         "n": n,
         "accuracy": round(sum(r["match"] == "O" for r in rows) / n, 3) if n else 0,
-        "macro_f1": round(sum(per[l]["f1"] for l in present) / len(present), 3) if present else 0,
+        "macro_f1": round(sum(raw_f1[l] for l in present) / len(present), 3) if present else 0,
         "per_class": per,
         "false_ok": [r["sample_id"] for r in rows if r["verdict"] == "정상" and r["expected"] != "정상"],
         "ok_to_review": [r["sample_id"] for r in rows if r["expected"] == "정상" and r["verdict"] == "담당자 확인"],

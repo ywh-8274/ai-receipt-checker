@@ -217,7 +217,7 @@
  "real": {
   "n": 5,
   "accuracy": 0.6,
-  "macro_f1": 0.584,
+  "macro_f1": 0.583,
   "per_class": {
    "정상": {
     "precision": 1.0,
