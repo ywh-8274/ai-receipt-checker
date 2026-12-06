@@ -82,3 +82,61 @@ python tools/make_report_figs.py                                # report/ 그림
 실제 영수증(`data_real/`)은 법인카드번호·승인번호가 있어 저장소와 제출 파일에서 제외했다. 보고서에는 카드번호·승인번호와 대표자 이름·전화번호를 가린 그림(`report/fig7_real_masked.png`)만 넣었다.
 
 오류 분석, 개선 방법, 실패한 시도, 남은 한계는 `report/과제6_보고서.md`(제출용: 같은 이름의 `.pdf`, `.docx` — `report/과제6)AI 모델 평가 및 개선_2026116772_양우희`)에 정리했다.
+
+## 기말 프로젝트: 웹서비스
+
+v2 판정 코드(`main.py`)를 그대로 쓰는 Gradio 웹 화면(`app.py`)이다. 규칙은 바꾸지 않았다.
+
+- **영수증 점검 탭**: 영수증 이미지와 카드 승인금액을 넣으면 판정, 근거(검산식), 읽은 항목, 글자 박스 그림, OCR 판독 줄을 보여 준다. 예시 영수증(가상) 10건을 누르면 바로 결과가 나온다. 빠른 모드를 켜면 mobile 검출 모델을 쓴다.
+- **점검 이력 탭 (Supabase, 선택)**: [점검하기] 결과를 DB에 저장한다. 판정별 통계, 담당자 확인 대기 목록, 담당자 처리(승인·반려·추가 증빙 요청)를 다루고, 같은 이미지가 다시 올라오면 중복 제출 경고를 띄운다. 이미지와 OCR 전체 글자는 저장하지 않고, 승인번호는 끝 2자리만 남긴다.
+
+```powershell
+python -m pip install -r requirements.txt       # Windows는 paddlepaddle을 위 공식 인덱스에서 먼저 설치
+python app.py                                    # http://127.0.0.1:7860
+python tools/check_app_regression.py             # 웹 경로 판정이 과제6 결과(results/v2)와 같은지 확인 (가상 58건)
+python tools/capture_screens.py                  # 시나리오별 화면 캡처 → report/final/screens/
+python tools/make_submission.py                  # 제출용 소스코드·샘플 데이터 ZIP (커밋된 파일만)
+python tools/make_submission.py --cardcheck <CardCheck 폴더>   # 소스 ZIP에 CardCheck(커밋된 파일, vendor/ 제외)도 넣기
+python tools/check_deploy_scenarios.py           # 배포 서버(Modal) 웹 기능 시나리오 10개 → results/app_scenarios_modal.csv (이력에 저장됨)
+```
+
+점검 이력을 쓰려면 Supabase 프로젝트를 만들고, SQL Editor에서 `tools/supabase_schema.sql`을 실행한다. 그다음 저장소 폴더에 `.env` 파일(git 제외)을 만들어 아래 두 줄을 넣는다. Modal에서는 같은 두 값을 `receipt-supabase`라는 Secret으로 등록한다.
+
+```
+SUPABASE_URL=https://<프로젝트>.supabase.co
+SUPABASE_KEY=sb_secret_...
+```
+
+샘플 데이터의 구조는 `report/final/데이터_설명.md`에 정리했다.
+
+### 배포 (Modal)
+
+공개 주소: https://ywh-8274--receipt-checker-web.us-east.modal.run
+
+Hugging Face Spaces는 2026년 7월쯤부터 무료 계정이 Gradio 앱을 새로 올릴 수 없게 되어 [Modal](https://modal.com)에 올렸다. `modal_app.py`가 배포 설정이다.
+
+```powershell
+python -m venv .runtime\modal-venv; .runtime\modal-venv\Scripts\pip install modal   # 처음 한 번
+.runtime\modal-venv\Scripts\modal secret create receipt-supabase --from-dotenv .env  # 처음 한 번 (Supabase 키)
+.runtime\modal-venv\Scripts\modal deploy modal_app.py
+```
+
+- 이미지에는 허용 목록의 파일만 넣는다: 코드(`app.py`, `main.py`, `db.py`, `api.py`), 예시 영수증(가상), 예시 결과 캐시. 실제 영수증, OCR 캐시, `.env`는 넣지 않는다.
+- OCR 모델은 이미지를 만들 때 미리 받아 둔다.
+- 20분 동안 쓰는 사람이 없으면 서버가 꺼지고, 다음 접속 때 다시 켜지면서 수십 초가 걸린다.
+- Gradio가 한 컨테이너 안에서 대기열을 관리하므로 컨테이너는 최대 1개로 둔다.
+
+### CardCheck용 글자 읽기 API (`api.py`)
+
+같은 서버의 `/api` 아래에 CardCheck([card-evidence-check.vercel.app](https://card-evidence-check.vercel.app))가 배달 영수증 사진의 금액을 읽을 때 부르는 API를 붙였다. 판정 규칙은 쓰지 않고 PaddleOCR 판독만 돌려준다.
+
+| 주소 | 하는 일 |
+|---|---|
+| `GET /api/health` | 서버를 깨운다. CardCheck가 페이지를 열 때 부른다. |
+| `POST /api/read` | 사진(`image`, PNG·JPEG, 10MB 이하)을 받아 `{text, total, angle, sec}`을 돌려준다. `total`은 총액 줄을 찾았을 때만 들어간다. |
+
+- CardCheck 주소와 `127.0.0.1:8081`(내 PC 미리보기)에서 온 요청만 받는다(CORS).
+- IP마다 1분에 20번까지만 받는다.
+- 받은 사진은 처리한 뒤 바로 지우고, DB에 넣지 않는다.
+- 웹 화면과 API가 OCR 엔진을 동시에 쓰지 않도록 `app.py`에서 잠금을 건다.
+- CardCheck는 서버가 25초 안에 답하지 않거나 오류가 나면 브라우저 안의 Tesseract.js로 읽는다.

@@ -156,13 +156,13 @@ def check_ui(image_path, approved, fast, save=False):
     if not image_path:
         raise gr.Error("영수증 이미지를 올려 주세요.")
     if approved is None or approved <= 0:
-        raise gr.Error("카드 승인금액을 1원 이상으로 입력해 주세요.")
+        raise gr.Error(BAD_AMOUNT_MSG)
     approved = int(approved)
     try:
         r = inspect_receipt(image_path, approved, "mobile" if fast else "server")
     except Exception as e:   # 손상된 파일 등
         print(f"[app] 판독 실패: {type(e).__name__}", flush=True)   # 내용은 로그에 남기지 않음
-        raise gr.Error("이미지를 읽지 못했습니다. PNG·JPG 영수증 이미지인지 확인해 주세요.")
+        raise gr.Error(BAD_IMAGE_MSG)
 
     reasons_md = "**판정 근거**\n\n" + "\n".join(f"- {html.escape(x)}" for x in r["reasons"])
     meta_md = (f"처리 시간 **{r['sec']:.1f}초** · 검출 모델 `{r['det']}` · 방향 보정 {r['angle']}도 · "
@@ -331,13 +331,41 @@ def history_tab():
     return flt, stats_md, hist
 
 
+BAD_IMAGE_MSG = "이미지를 읽지 못했습니다. PNG·JPG 영수증 이미지인지 확인해 주세요."
+BAD_AMOUNT_MSG = "카드 승인금액을 1원 이상으로 입력해 주세요."
+
+
+class ReceiptImage(gr.Image):
+    """이미지가 아닌 파일이면 Gradio 기본 오류(임시 경로가 보이는 영어 문구) 대신 안내 문구를 띄운다.
+    Gradio는 입력 전처리에서 gr.Error가 나면 그 문구를 그대로 보여 준다."""
+
+    def preprocess(self, payload):
+        try:
+            return super().preprocess(payload)
+        except gr.Error:
+            raise
+        except Exception as e:
+            print(f"[app] 이미지 전처리 실패: {type(e).__name__}", flush=True)   # 파일 내용·경로는 로그에 남기지 않음
+            raise gr.Error(BAD_IMAGE_MSG) from None
+
+
+class AmountNumber(gr.Number):
+    """음수처럼 최솟값을 어긴 금액도 빈칸과 같은 한국어 안내를 띄운다 (Gradio 기본은 영어 문구)."""
+
+    def preprocess(self, payload):
+        try:
+            return super().preprocess(payload)
+        except gr.Error:
+            raise gr.Error(BAD_AMOUNT_MSG) from None
+
+
 def check_tab():
     gr.Markdown(NOTICE)
     with gr.Row():
         with gr.Column(scale=5):
-            img = gr.Image(label="영수증 이미지 (PNG·JPG)", type="filepath", format="png", image_mode="RGB",
-                           sources=["upload", "clipboard"], height=420, elem_id="receipt-image")
-            amount = gr.Number(label="카드 승인금액 (원)", precision=0, minimum=0, elem_id="approved")
+            img = ReceiptImage(label="영수증 이미지 (PNG·JPG)", type="filepath", format="png", image_mode="RGB",
+                               sources=["upload", "clipboard"], height=420, elem_id="receipt-image")
+            amount = AmountNumber(label="카드 승인금액 (원)", precision=0, minimum=0, elem_id="approved")
             fast = gr.Checkbox(label="빠른 모드: 가벼운 검출 모델 (약 3.6배 빠름, 실제 사진에서 승인번호를 놓친 사례 있음)",
                                value=False, elem_id="fast-mode")
             btn = gr.Button("점검하기", variant="primary", elem_id="run-btn")
