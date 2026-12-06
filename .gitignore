@@ -9,3 +9,8 @@ data_real/
 results/*/real_*
 output/*real*
 report/~$*
+
+# 웹서비스 (기말): Gradio 예시 캐시, 배포 묶음
+.gradio/
+dist/
+.env

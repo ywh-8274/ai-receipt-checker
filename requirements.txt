@@ -1,0 +1,8 @@
+# 영수증 증빙 점검 (Python 3.12에서 확인)
+# Windows: paddlepaddle은 공식 인덱스에서 설치
+#   python -m pip install paddlepaddle==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+paddlepaddle==3.2.0
+paddleocr==3.3.2
+gradio==6.33.0
+pillow
+numpy
