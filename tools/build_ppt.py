@@ -47,7 +47,7 @@ GITHUB = "github.com/ywh-8274/ai-receipt-checker"
 PRESENTER = "2026116772 양우희"
 TALK_DATE = "2026-12-17"
 
-# ROI ─ 회사 실제 수치. 모르면 None (슬라이드에 빈칸 '____'로 나옴)
+# ROI ─ 회사 실제 수치. 모르면 None (그러면 '우리 회사' 열 없이 가정값만 나옴. 넣으면 열이 붙음)
 COMPANY = {"monthly_cases": None,      # 월 정산 건수
            "min_per_case": None,       # 건당 확인 시간(분)
            "saved_min": None}          # 자동 분류 건의 건당 절감 시간(분)
@@ -63,7 +63,7 @@ SCREENS = {
     "history": ("13_점검이력.png", (0.06, 0.0, 0.94, 0.60)),        # 점검 이력 탭 (아직 없음)
 }
 
-# 소감 (사용자가 직접 작성). 비어 있으면 TODO 상자
+# 소감 (사용자가 직접 작성). 비어 있으면 PowerPoint에서 직접 쓰는 빈칸 상자
 REFLECTION = ""
 
 # ====================================================================== 경로
@@ -548,10 +548,6 @@ URL_READY = SERVICE_URL.startswith("http")
 URL_TEXT = SERVICE_URL if URL_READY else "TODO (배포 후 입력)"
 
 
-def fmt_n(v, unit, blank="____"):
-    return f"{v:,}{unit}" if v is not None else f"{blank}{unit}"
-
-
 # ====================================================================== 1. 표지
 s = dark_slide(
     "안녕하세요. 2026116772 양우희입니다. 제가 소개할 서비스는 법인카드 영수증 증빙 점검 서비스입니다. "
@@ -585,7 +581,8 @@ s = content_slide("01", "고객 니즈", "경비 정산 담당자는 영수증�
     "지금은 직원이 영수증 사진을 올리면 담당자가 승인번호, 총액, 승인금액을 눈으로 대조하고, 결제 증빙인 매출전표가 맞는지 "
     "서류 종류도 확인합니다. 문제가 있으면 반려하고 다시 받습니다.\n"
     "여기에는 세 가지 문제가 있습니다. 단순 반복이라 시간이 들고, 정상처럼 보이는 서류를 놓칠 수 있고, 담당자마다 애매한 "
-    "영수증을 처리하는 기준이 다를 수 있습니다. 회사의 실제 정산 건수와 건당 확인 시간은 ROI 장에서 다시 다루겠습니다.")
+    "영수증을 처리하는 기준이 다를 수 있습니다. 회사의 실제 정산 건수와 건당 확인 시간은 아직 없어서, ROI 장에서는 가정값으로 "
+    "계산하고 실제 수치는 파일럿에서 재겠습니다.")
 label(s, 0.6, 1.6, 4.0, "목표 고객")
 for i, (tag, who, what) in enumerate([
         ("1차 고객", "재무·회계 담당자", "법인카드 경비 정산을 검토하고 승인·반려를 결정"),
@@ -620,7 +617,7 @@ for i, (head, body) in enumerate(pains):
     box(s, x, 4.05, cw, 2.1, fill=REVIEW_T if i == 1 else CARD, radius=0.12, name=f"문제점 {i + 1}")
     text(s, x + 0.2, 4.25, cw - 0.4, 0.4, head, size=17, bold=True, color=REVIEW if i == 1 else INK, margin=0)
     text(s, x + 0.2, 4.75, cw - 0.4, 1.3, body, size=14, color=MUTED, margin=0, ls=1.1)
-text(s, 5.0, 6.3, 7.73, 0.35, "회사 수치(월 정산 건수·담당자 수·건당 확인 시간·반려율)는 02장 ROI에서 입력",
+text(s, 5.0, 6.3, 7.73, 0.35, "회사 실제 수치(월 정산 건수·건당 확인 시간·반려율)는 파일럿에서 측정 ─ 02장 ROI는 가정값 기준",
      size=12, color=MUTED, margin=0)
 
 # ====================================================================== 3. 01 고객 니즈 ─ 놓치기 쉬운 서류
@@ -723,7 +720,7 @@ text(s, 0.6, 6.62, 12.13, 0.35,
 # ====================================================================== 6. 02 기대효과·ROI
 co, asm = COMPANY, ASSUME
 co_ready = all(co[k] is not None for k in co)
-co_save = f"{co['monthly_cases'] * co['saved_min'] / 60:,.0f}시간 × 비율" if co_ready else "____시간"
+co_save = f"{co['monthly_cases'] * co['saved_min'] / 60:,.0f}시간 × 비율" if co_ready else ""
 PAYBACK = ROI_EXP["payback"]
 s = content_slide("02", "서비스 소개 및 장점", f"기대효과·ROI: 자동 분류 {BREAK_EVEN:.0%} 이상이면 첫해에 이익입니다",
     "기대효과와 ROI입니다. 먼저 시간입니다. 월 절감 시간은 월 정산 건수 곱하기 자동 분류 비율 곱하기 건당 절감 시간입니다. "
@@ -737,9 +734,7 @@ s = content_slide("02", "서비스 소개 및 장점", f"기대효과·ROI: 자�
     f"첫해 ROI가 {pct(ROI_CON['roi'])}입니다. 그래서 손익분기점을 계산해 두었습니다. 자동 분류 비율이 {BREAK_EVEN:.0%}를 넘으면 첫해에 이익이므로, "
     "파일럿 한 달 동안 이 비율을 재서 확대 여부를 정하겠습니다.\n"
     f"품질 면에서는 잘못된 정상이 가상 {N_VIRTUAL}건 기준 {REPORT['v1_false_ok']}건에서 {REPORT['v2_false_ok']}건으로 줄었습니다.\n"
-    "[TODO: 회사 수치가 있으면 '우리 회사' 열을 채우고 설명]")
-if not co_ready:
-    todo("ROI 회사 수치(COMPANY: 월 정산 건수, 건당 확인 시간, 건당 절감 시간) ─ 인건비·비용은 ASSUME")
+    "표의 숫자는 모두 가정값입니다. 회사의 실제 정산 건수와 건당 확인 시간은 파일럿에서 재서 같은 식에 넣겠습니다.")
 box(s, 0.6, 1.55, 12.13, 0.8, fill=INDIGO_T, radius=0.1, name="ROI 계산식", paras=[
     P(R("월 절감 시간  =  월 정산 건수  ×  자동 분류 비율  ×  건당 절감 시간", bold=True, size=15, color=INDIGO)),
     P(R("ROI  =  (총편익 − 총비용) ÷ 총비용 × 100%          회수 기간  =  초기 비용 ÷ (월 편익 − 월 운영비)",
@@ -748,21 +743,26 @@ box(s, 0.6, 1.55, 12.13, 0.8, fill=INDIGO_T, radius=0.1, name="ROI 계산식", p
 B_OK, B_RV = {"bold": True, "color": OK}, {"bold": True, "color": REVIEW}
 per_case = f"{asm['monthly_cases']:,}건 · {asm['min_per_case']}분"
 costs = f"{man(asm['init_cost'])} · {man(asm['monthly_cost'])}"
-rows = [["항목", "우리 회사 (입력)", "기대 시나리오 (가정)", "보수 시나리오 (가정)"],
-        ["월 정산 건수 · 건당 확인 시간", f"{fmt_n(co['monthly_cases'], '건')} · {fmt_n(co['min_per_case'], '분')}",
-         per_case, per_case],
-        ["자동 분류 비율", "파일럿에서 측정", f"{AUTO_RATIO:.0%} ¹", f"{REPORT['real_first_auto_ratio']:.0%} ²"],
-        ["자동 분류 건의 건당 절감", fmt_n(co["saved_min"], "분"), f"{asm['saved_min']}분", f"{asm['saved_min']}분"],
-        ["월 절감 시간", co_save, (f"약 {ROI_EXP['save_h']:.0f}시간", B_OK), (f"{ROI_CON['save_h']:.0f}시간", B_RV)],
-        ["시간당 인건비", "____원", man(asm["wage"]), man(asm["wage"])],
-        ["월 편익 (시간 × 인건비)", "파일럿 후 계산", man(ROI_EXP["benefit_m"]), man(ROI_CON["benefit_m"])],
-        ["초기 비용 · 월 운영비", "____ · ____", costs, costs],
-        ["첫해 ROI", "파일럿 후 계산", (pct(ROI_EXP["roi"]), B_OK), (pct(ROI_CON["roi"]), B_RV)],
-        ["회수 기간", "파일럿 후 계산", (f"약 {PAYBACK:.1f}개월", B_OK), ("회수 못 함", B_RV)]]
-table(s, 0.6, 2.5, [2.7, 1.75, 1.95, 1.95], rows, row_h=0.355, size=12, align=["l", "c", "c", "c"], name="ROI 표")
+rows = [["항목", "기대 시나리오 (가정)", "보수 시나리오 (가정)"],
+        ["월 정산 건수 · 건당 확인 시간", per_case, per_case],
+        ["자동 분류 비율", f"{AUTO_RATIO:.0%} ¹", f"{REPORT['real_first_auto_ratio']:.0%} ²"],
+        ["자동 분류 건의 건당 절감", f"{asm['saved_min']}분", f"{asm['saved_min']}분"],
+        ["월 절감 시간", (f"약 {ROI_EXP['save_h']:.0f}시간", B_OK), (f"{ROI_CON['save_h']:.0f}시간", B_RV)],
+        ["시간당 인건비", man(asm["wage"]), man(asm["wage"])],
+        ["월 편익 (시간 × 인건비)", man(ROI_EXP["benefit_m"]), man(ROI_CON["benefit_m"])],
+        ["초기 비용 · 월 운영비", costs, costs],
+        ["첫해 ROI", (pct(ROI_EXP["roi"]), B_OK), (pct(ROI_CON["roi"]), B_RV)],
+        ["회수 기간", (f"약 {PAYBACK:.1f}개월", B_OK), ("회수 못 함", B_RV)]]
+widths = [3.05, 2.65, 2.65]
+if co_ready:   # 회사 실제 수치를 COMPANY에 넣으면 '우리 회사' 열을 붙인다
+    co_col = ["우리 회사", f"{co['monthly_cases']:,}건 · {co['min_per_case']}분", "파일럿에서 측정",
+              f"{co['saved_min']}분", co_save, "", "파일럿 후 계산", "", "파일럿 후 계산", "파일럿 후 계산"]
+    rows = [r[:1] + [c] + r[1:] for r, c in zip(rows, co_col)]
+    widths = [2.7, 1.75, 1.95, 1.95]
+table(s, 0.6, 2.5, widths, rows, row_h=0.355, size=12, align=["l"] + ["c"] * (len(widths) - 1), name="ROI 표")
 text(s, 0.6, 6.12, 8.35, 0.85, [
-    P(R(f"가정값은 예시입니다. 자동 분류 건도 담당자가 판정·근거를 훑어본다고 보고 {asm['min_per_case']}분 중 "
-        f"{asm['saved_min']}분을 절감, 인건비는 급여와 4대보험 등을 합쳐 시간당 {man(asm['wage'])}으로 잡았습니다.")),
+    P(R(f"표의 숫자는 모두 가정값이고, 회사 실제 수치는 파일럿에서 측정합니다. 자동 분류 건도 담당자가 판정·근거를 훑어본다고 보고 "
+        f"{asm['min_per_case']}분 중 {asm['saved_min']}분 절감, 인건비는 급여·4대보험 등을 합쳐 시간당 {man(asm['wage'])}.")),
     P(R("초기 비용: 사내 서버 설치 · 정산 시스템 연동 · 규칙 보완   월 운영비: 서버 · 유지보수   건당 API 요금 없음")),
     P(R("¹ 1 − 담당자 확인 비율 18% (가상 평가셋 28건, v2)   ² 실제 영수증 5건의 첫 결과는 모두 담당자 확인"))],
     size=10.5, color=MUTED, margin=0, ls=1.05)
@@ -1484,7 +1484,7 @@ text(s, 0.6, 6.45, 12.13, 0.35,
 s = dark_slide(
     "정리하겠습니다. 이 서비스는 담당자의 1차 대조를 자동화하고 근거를 남깁니다. 읽기는 AI가, 판단은 규칙이 하고, 애매하면 사람에게 넘깁니다. "
     "아직 실제 영수증 검증이 부족하기 때문에, 파일럿으로 실제 효과를 재면서 넓혀 가겠습니다.\n"
-    + (REFLECTION if REFLECTION else "[TODO: 소감 ─ 직접 작성]") + "\n"
+    + (REFLECTION if REFLECTION else "[소감 ─ 오른쪽 상자에 직접 쓴 내용을 말합니다]") + "\n"
     "서비스 주소와 소스 코드는 화면에 있습니다. 감사합니다. 질문 받겠습니다.")
 circle(s, 0.8, 0.55, 0.66, "06", fill=INDIGO, size=16, name="장 번호")
 text(s, 1.65, 0.48, 6.0, 0.32, "06  소감 · 마무리", size=12, bold=True, color=INDIGO_L, margin=0)
@@ -1501,15 +1501,12 @@ if REFLECTION:
     box(s, 7.9, 1.85, 4.83, 3.2, fill="2E3D49", radius=0.12, name="소감", paras=[
         P(R("소감", bold=True, size=15, color=INDIGO_L)), P(R(REFLECTION, size=14, color=WHITE), space_before=6)],
         margin=0.25)
-else:
-    TODOS.append((len(prs.slides), "소감 (REFLECTION) ─ 직접 작성"))
-    box(s, 7.9, 1.85, 4.83, 3.2, fill="2E3D49", line="7C8792", dash=True, radius=0.12, name="소감 자리표시", paras=[
-        P(R("TODO: 소감 (직접 작성)", bold=True, size=16, color="E3E6EA")),
-        P(R("소재 예", size=12, color="AEB6BF"), space_before=10),
-        P(R("과제5의 12/12가 새 평가셋에서는 46%", size=13, color="C3CAD2"), bullet=True, space_before=4),
-        P(R("실제 영수증 첫 결과 0/5", size=13, color="C3CAD2"), bullet=True, space_before=2),
-        P(R("다른 AI 도구로 교차 검토한 경험", size=13, color="C3CAD2"), bullet=True, space_before=2)],
-        margin=0.28, bullet_color="AEB6BF")
+else:   # PowerPoint에서 직접 쓰는 빈칸: 안내 문장을 지우고 쓰면 흰 글씨 14pt가 그대로 이어진다
+    TODOS.append((len(prs.slides), "소감 ─ PowerPoint에서 '여기에 소감을 적어 주세요'를 지우고 직접 작성"))
+    box(s, 7.9, 1.85, 4.83, 3.2, fill="2E3D49", radius=0.12, name="소감", paras=[
+        P(R("소감", bold=True, size=15, color=INDIGO_L)),
+        P(R("여기에 소감을 적어 주세요.", size=14, color=WHITE), space_before=6)],
+        margin=0.25)
 box(s, 0.8, 5.45, 11.93, 1.3, fill="2E3D49", radius=0.12, name="주소 상자")
 text(s, 1.1, 5.55, 7.6, 1.1, [
     P(R("서비스  ", size=13, color="AEB6BF"), R(URL_TEXT, size=15, bold=True, color=WHITE, font=MONO if URL_READY else FONT)),
