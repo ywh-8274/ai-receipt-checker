@@ -14,3 +14,6 @@ report/~$*
 .gradio/
 dist/
 .env
+
+# Gradio가 컴포넌트를 상속할 때 자동으로 만드는 타입 안내 파일
+app.pyi
