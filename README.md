@@ -140,3 +140,38 @@ python -m venv .runtime\modal-venv; .runtime\modal-venv\Scripts\pip install moda
 - 받은 사진은 처리한 뒤 바로 지우고, DB에 넣지 않는다.
 - 웹 화면과 API가 OCR 엔진을 동시에 쓰지 않도록 `app.py`에서 잠금을 건다.
 - CardCheck는 서버가 25초 안에 답하지 않거나 오류가 나면 브라우저 안의 Tesseract.js로 읽는다.
+
+### 범용 AI(LLM)와 비교 실험 (`tools/gemini_compare.py`)
+
+같은 가상 58건을 Google Gemini에 물어 우리 서비스(PaddleOCR + 규칙, `results/v2`)와 비교했다. 회사 판정 기준과 카드 승인금액을 함께 주고, 6건씩 묶어 한 번씩(1회) 물었다. 실제 영수증은 보내지 않는다. 보내기 전에 `tools/virtual_data.py`가 전체 목록을 검사해, 가상 영수증 폴더(`data`, `data_eval`, `data_holdout`, `data_stress`) 밖의 경로가 하나라도 있으면 아무것도 보내지 않고 멈춘다.
+
+```powershell
+python tools/extract_ocr_lines.py                                               # 실험 B 준비: PaddleOCR 글자 → results/llm_text/
+python tools/gemini_compare.py --model gemini-3.5-flash --mode image --run 1 --batch 6   # 실험 A: 사진
+python tools/gemini_compare.py --model gemini-3.5-flash --mode text --run 1 --batch 6    # 실험 B: 글자만
+python tools/gemini_compare.py --model gemini-3.5-flash --report                # → results/gemini/gemini-3.5-flash/summary.md
+```
+
+키는 환경변수 `GEMINI_API_KEY` 또는 `.env`(git 제외)에 둔다.
+
+**실험 A: 영수증 사진을 그대로 물었을 때 (범용 AI 서비스처럼 쓰는 경우)**
+
+| 지표 | 우리 서비스 | Gemini 3.5 Flash |
+|---|---|---|
+| 판정 정확도 | 54/58 (93%) | 53/58 (91%) |
+| 잘못된 정상 (가장 위험) | 1건 (X06) | 2건 (E24, E27) |
+| 문제 영수증을 걸러냄 | 23/24 | 22/24 |
+| 총액을 정확히 읽음 | 50/58 (86%) | 55/58 (95%) |
+
+- Gemini는 글자를 더 잘 읽어서 우리 서비스가 틀린 X02·X03·X06을 맞혔다.
+- 하지만 E24(색이 바랜 감열지)와 E27(썸네일 크기 사진)은 글자가 거의 보이지 않는데도, 총액을 승인금액과 같은 값으로 답하고 '정상'으로 판정했다. 우리 서비스는 두 건 모두 '담당자 확인'으로 보냈다.
+- Gemini 4 Hydrogen은 서버가 붐벼(503) 11장만 받았다(11장 모두 정답, 1장 평균 90초). 결과는 `results/gemini/gemini-4-hydrogen/`에 따로 두었다.
+
+**실험 B: PaddleOCR이 읽은 글자만 보내고, 규칙과 다를 때 경고만 띄울 때 (LLM 보조 검토)**
+
+- 판정은 규칙이 그대로 하고, 규칙이 자동으로 처리한 건(정상·추가 증빙 필요)에서 Gemini의 판정이나 총액이 다르면 '담당자 확인 권장' 경고만 띄운다고 가정했다.
+- 규칙이 틀린 4건 중 3건(X02, X03, X06)에 경고가 떴다. 규칙의 유일한 잘못된 정상인 X06(현금영수증)도 잡았다.
+- 규칙이 맞은 54건에서 괜한 경고는 0건이었다.
+- Gemini 판정만 보면 56/58이었다. 흔들린 사진 E28을 글자만 보고 '정상'으로 판정했다(사진의 품질은 글자로 전달되지 않는다).
+
+**결론**: 판정을 LLM에 맡기지 않는다. LLM은 OCR 글자를 받아 규칙과 다를 때 경고만 하는 보조 검토자로 쓸 때 효과가 있었다. 다만 지금 배포한 서비스에는 넣지 않았다. 무료 등급은 보낸 내용이 구글 제품 개선에 쓰일 수 있고, 하루 요청 한도가 20번 안팎이기 때문이다. 사내에 도입할 때는 입력을 학습에 쓰지 않는 유료 API나 사내에 설치한 모델에 OCR 글자만 보내는 방식으로 붙인다. 가상 58건에 1회만 물은 결과라, 같은 질문을 반복했을 때 판정이 같은지는 확인하지 않았다.

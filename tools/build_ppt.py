@@ -14,6 +14,8 @@
   · 웹 경로 회귀 확인: results/app_check_server.csv 가 있으면 일치 건수를 읽는다(없으면 TODO).
   · 문제 영수증(정답이 정상이 아닌 건) 수: results/v2/<세트>_results.csv
   · ROI: 맨 위 ASSUME의 가정값으로 계산한다(14주차 강의의 ROI 식). 회사 수치는 파일럿 뒤 같은 식으로.
+  · 범용 AI(LLM) 비교: results/gemini/gemini-3.5-flash/run1.jsonl(사진), text_run1.jsonl(글자)을
+    tools/gemini_compare.py의 집계 함수로 센다(summary.md와 같은 숫자). 발표 문장의 값과 다르면 멈춘다.
 - 화면 캡처: report/final/screens/*.png 가 있으면 잘라서 넣고, 없으면 회색 자리표시 상자('TODO: 캡처 예정').
 - 실제 영수증은 이미 가린 report/fig7_real_masked.png 만 쓴다. data_real/, cache/, results/*/real_* 는 읽지 않는다.
 - 다시 실행하면 같은 내용의 PPT가 나온다(작성일·작성자 고정). 실행이 끝나면 슬라이드 목록과 TODO 목록을 출력한다.
@@ -193,6 +195,42 @@ def app_regression():
 
 
 APP_REG = app_regression()
+
+# ====================================================================== LLM 비교 실험 (results/gemini, tools/gemini_compare.py)
+sys.path.insert(0, rp("tools"))
+import gemini_compare as gc   # noqa: E402  ─ 같은 집계 함수를 써서 summary.md와 숫자가 같게
+
+LLM_MODEL, LLM_NAME = "gemini-3.5-flash", "Gemini 3.5 Flash"
+
+
+def llm_numbers():
+    """실험 A(사진 → Gemini)와 실험 B(OCR 글자 → Gemini, 경고만) 수치. 파일에 없는 건이 있으면 멈춘다."""
+    cs = gc.cases()
+    d = gc.folder(LLM_MODEL)
+    img = gc.load_run(os.path.join(d, "run1.jsonl"))
+    txt = gc.load_run(os.path.join(d, "text_run1.jsonl"))
+    assert all(img.get(c["sample_id"], {}).get("verdict") for c in cs), "실험 A 결과가 58건이 아님"
+    assert all(txt.get(c["sample_id"], {}).get("verdict") for c in cs), "실험 B 결과가 58건이 아님"
+    ours = gc.metrics(cs, lambda c: c["ours"], lambda c: c["ours_total"])
+    gem = gc.metrics(cs, lambda c: img[c["sample_id"]]["verdict"], lambda c: img[c["sample_id"]]["total"])
+    rule = gc.ocr_lines()
+    wrong = [c for c in cs if rule[c["sample_id"]]["verdict"] != c["expected"]]
+    right = [c for c in cs if rule[c["sample_id"]]["verdict"] == c["expected"]]
+    secs = [r["sec"] for r in img.values() if r.get("sec")]
+    return {"ours": ours, "gem": gem, "img": img, "cases": {c["sample_id"]: c for c in cs},
+            "caught": [c["sample_id"] for c in wrong if gc.flagged(rule[c["sample_id"]], txt[c["sample_id"]])],
+            "wrong": len(wrong), "right": len(right),
+            "noise": sum(gc.flagged(rule[c["sample_id"]], txt[c["sample_id"]]) for c in right),
+            "text_correct": sum(txt[c["sample_id"]]["verdict"] == c["expected"] for c in cs),
+            "sec": sum(secs) / len(secs)}
+
+
+LLM = llm_numbers()
+LO, LG = LLM["ours"], LLM["gem"]
+# 발표 문장에 박아 둔 값과 같은지 확인 (결과 파일이 바뀌면 PPT를 만들지 않음)
+assert (LO["correct"], LO["false_ok"], LO["caught"], LO["total_ok"]) == (54, ["X06"], 23, 50), LO
+assert (LG["correct"], LG["false_ok"], LG["caught"], LG["total_ok"]) == (53, ["E24", "E27"], 22, 55), LG
+assert (LLM["caught"], LLM["wrong"], LLM["noise"], LLM["right"], LLM["text_correct"]) == (["X02", "X03", "X06"], 4, 0, 54, 56)
 
 # ====================================================================== 디자인
 FONT = "맑은 고딕"
@@ -655,7 +693,9 @@ s = content_slide("02", "서비스 소개 및 장점", "육안 대조보다 일�
     "요즘은 챗봇에 영수증 사진을 올려 물어볼 수도 있습니다. 이 서비스는 영수증 이미지를 외부 AI 서비스로 보내지 않고 OCR을 직접 실행합니다. "
     "회사 규정을 코드로 고정했기 때문에 같은 입력에는 항상 같은 결과가 나오고, 애매하면 정상으로 통과시키지 않고 담당자 확인으로 넘깁니다. "
     "건당 사용료도 없습니다.\n"
-    "다만 범용 AI와 정확도를 직접 비교하는 실험은 하지 않았기 때문에, 이 비교는 정성적인 비교입니다.")
+    f"범용 AI와는 같은 가상 {N_VIRTUAL}건으로 직접 비교해 봤습니다. {LLM_NAME}에 사진을 그대로 물었더니 정확도는 "
+    f"{LG['correct']}/{N_VIRTUAL}로 우리 서비스 {LO['correct']}/{N_VIRTUAL}와 비슷했지만, 글자가 거의 안 보이는 영수증 2장을 '정상'으로 통과시켰습니다. "
+    "자세한 결과는 서비스 평가에서 말씀드리겠습니다.")
 cols = [("기존 육안 대조 대비", INK, [
             ("1차 분류 자동화", "분명한 건은 바로 처리하고 '담당자 확인' 건에 집중"),
             ("근거를 남김", "판정마다 검산식·판독값·신뢰도를 보여 주고 이력에 저장"),
@@ -675,7 +715,10 @@ for c, (head, color, items) in enumerate(cols):
         circle(s, x + 0.1, y + 0.05, 0.46, str(i + 1), fill=color, size=14)
         text(s, x + 0.75, y, 5.1, 0.38, h, size=16, bold=True, margin=0)
         text(s, x + 0.75, y + 0.4, 5.1, 0.55, b, size=14, color=MUTED, margin=0)
-text(s, 0.6, 6.62, 12.13, 0.35, "※ 범용 AI와 정확도를 직접 비교한 실험은 하지 않았습니다(정성 비교).", size=12, color=MUTED, margin=0)
+text(s, 0.6, 6.62, 12.13, 0.35,
+     f"※ 가상 {N_VIRTUAL}건 비교 실험({LLM_NAME}, 사진): 정확도 {LG['correct']}/{N_VIRTUAL} vs 우리 {LO['correct']}/{N_VIRTUAL}, "
+     f"잘못된 정상 {len(LG['false_ok'])}건 vs {len(LO['false_ok'])}건 ─ 못 읽는 영수증도 '정상' (05 서비스 평가)",
+     size=12, color=MUTED, margin=0)
 
 # ====================================================================== 6. 02 기대효과·ROI
 co, asm = COMPANY, ASSUME
@@ -866,7 +909,8 @@ box(s, 11.15, 6.12, 1.58, 0.76, fill=INK, radius=0.1, paras=["승인 · 반려",
 s = content_slide("03", "개발 서비스 소개", "데이터: 가상 영수증 58건으로 평가, 이력은 최소한만 저장",
     f"데이터입니다. 평가에는 직접 만든 가상 영수증 {N_VIRTUAL}건을 썼습니다. 과제5의 기존 14건, 오류 분석과 개선에 쓴 평가셋 28건, "
     "범주는 같지만 값과 양식을 바꾼 홀드아웃 10건, 개선이 끝난 뒤 새로 만든 스트레스 6건입니다. "
-    "실제 법인카드 영수증 2장은 카드번호와 승인번호가 있어서 공개하지 않고, 가린 그림만 씁니다.\n"
+    "실제 법인카드 영수증 2장은 카드번호와 승인번호가 있어서 공개하지 않고, 가린 그림만 씁니다. "
+    f"범용 AI 비교 실험에도 같은 가상 {N_VIRTUAL}건만 보냈고, 실제 영수증은 외부 AI로 보내지 않았습니다.\n"
     "오른쪽은 데이터 구조입니다. 입력은 이미지와 승인금액이고, OCR은 글자 조각마다 글자, 신뢰도, 위치 박스를 줍니다. "
     "평가 결과는 CSV로, 웹서비스 점검 이력은 DB 테이블로 저장합니다. 자세한 열 설명은 샘플 데이터 설명서(데이터_설명.md)에 있습니다.")
 label(s, 0.6, 1.6, 5.6, f"평가 데이터 · 가상 영수증 {N_VIRTUAL}건 (이미지 57장)")
@@ -883,7 +927,7 @@ for i, (name, n, desc) in enumerate(ds):
     text(s, 0.6, y + 0.4, 5.6, 0.4, desc, size=12, color=MUTED, margin=0)
 box(s, 0.6, 5.95, 5.6, 0.85, fill=REVIEW_T, radius=0.1, name="실제 영수증", paras=[
     P(R("실제 법인카드 영수증 2장 (변형 포함 5건)", bold=True, size=13, color=REVIEW)),
-    P(R("카드번호·승인번호가 있어 비공개 (git·제출 제외), 가린 그림만 사용", size=12), space_before=2)],
+    P(R("카드번호·승인번호가 있어 비공개 (git·제출·외부 AI 전송 제외), 가린 그림만 사용", size=12), space_before=2)],
     anchor="m", margin=0.18)
 structs = [("입력", "영수증 이미지(PNG·JPG) + 카드 승인금액(원)", FONT),
            ("정답표 CSV", "sample_id, image_file, approved_amount, expected_result, expected_total, category, receipt_type, description", MONO),
@@ -902,7 +946,8 @@ s = content_slide("04", "AI 모델 및 구현 구조", "AI 모델: PaddleOCR PP-
     "글자를 읽는 인식 모델은 한국어용 korean_PP-OCRv5_mobile_rec, 14MB입니다. 한국어 인식 모델은 mobile 버전만 있어서 "
     "'검출은 server, 인식은 한국어 mobile'로 씁니다.\n"
     "선정 이유는 한국어 모델이 있고, 오픈소스라 무료이며, CPU에서 직접 돌아가 영수증을 외부로 보내지 않고, "
-    "글자마다 신뢰도와 위치를 줘서 규칙에 쓸 수 있기 때문입니다. 다른 OCR이나 LLM과 직접 비교 실험은 하지 않았습니다.\n"
+    "글자마다 신뢰도와 위치를 줘서 규칙에 쓸 수 있기 때문입니다. 다른 OCR과는 직접 비교하지 않았고, "
+    f"멀티모달 LLM은 {LLM_NAME}와 가상 {N_VIRTUAL}건으로 비교했습니다. 그 결과는 서비스 평가에서 말씀드리겠습니다.\n"
     f"검출 모델은 실험으로 정했습니다. mobile은 약 {SPEEDUP}배 빠르지만 실제 사진에서 승인번호를 놓쳐서 server를 기본으로 했습니다. "
     "내장 방향 분류 모델은 오히려 결과가 나빠져서 버렸습니다.\n"
     "핵심은 '읽기는 AI, 판단은 규칙'입니다. 첫 버전이 틀린 15건 중 12건은 OCR이 아니라 규칙 문제였습니다.")
@@ -927,8 +972,10 @@ text(s, 4.85, 2.48, 3.85, 2.55, [
     ("글자마다 신뢰도와 위치를 줌 → 신뢰도 기준·줄 묶기·판독 품질 검사에 활용", {"bullet": True})],
     size=14, margin=0, space_after=6, ls=1.05, bullet_color=INDIGO)
 box(s, 4.85, 5.1, 3.85, 0.95, fill=CARD, radius=0.1, name="검토한 대안", paras=[
-    P(R("검토한 대안 ", bold=True, size=12), R("(직접 비교 실험은 안 함)", size=11, color=MUTED)),
-    P(R("Tesseract · 클라우드 OCR · 멀티모달 LLM", size=12), space_before=2)], anchor="m", margin=0.16)
+    P(R("검토한 대안", bold=True, size=12)),
+    P(R("Tesseract · 클라우드 OCR ", size=12), R("(비교 안 함)", size=11, color=MUTED), space_before=2),
+    P(R("멀티모달 LLM ", size=12), R("(비교 실험함 → 05 평가)", size=11, color=INDIGO), space_before=1)],
+    anchor="m", margin=0.16)
 label(s, 9.05, 2.05, 3.68, "실험으로 정한 것")
 box(s, 9.05, 2.48, 3.68, 1.78, fill=WHITE, line=LINE, radius=0.1, name="실험 server vs mobile", paras=[
     P(R("검출 모델: server vs mobile", bold=True, size=14)),
@@ -1049,7 +1096,8 @@ s = content_slide("04", "AI 모델 및 구현 구조", "AI는 읽고, 코드는 
     "규칙 엔진은 검산, 금액 비교, 서류 종류를 확인해 판정과 근거를 제안합니다. 최종 승인과 반려는 담당자가 하고 책임도 담당자에게 있습니다.\n"
     "판정을 LLM에 맡기지 않은 이유는, 회사 규정이 정해진 계산이라 일반 프로그램으로 충분하기 때문입니다. "
     "수업에서도 일반 프로그램으로 풀 수 있으면 AI를 쓰지 않는 것이 좋은 설계일 수 있다고 배웠습니다. "
-    "규칙은 근거를 설명할 수 있고, 같은 입력에 같은 결과를 내고, 영수증을 외부로 보내지 않습니다.\n"
+    "규칙은 근거를 설명할 수 있고, 같은 입력에 같은 결과를 내고, 영수증을 외부로 보내지 않습니다. "
+    "실험에서도 사진을 통째로 받은 LLM은 글자가 안 보이는 영수증 2장을 '정상'으로 판정했습니다.\n"
     "오른쪽은 정확도만으로는 부족하다는 수업의 평가 관점에 맞춰 정리한 것입니다. 오류의 영향, 검증 가능성, 복구 가능성, 책임 주체를 "
     "각각 기능으로 대응했습니다.\n"
     "아래는 수업에서 배운 자율성 단계입니다. 지금 서비스는 판정을 제안하고 사람이 처리하는 '업무 제안' 단계입니다. "
@@ -1068,11 +1116,13 @@ for i, (h, b, tag, fill, color) in enumerate(roles):
         color=color, align="c", anchor="m", margin=0.08)
     if i < 2:
         arrow(s, x + rw + 0.04, 2.72, x + rw + 0.26, 2.72, color=INK)
-box(s, 0.6, 3.7, 6.9, 1.2, fill=CARD, radius=0.12, name="LLM에 맡기지 않은 이유", paras=[
+box(s, 0.6, 3.68, 6.9, 1.32, fill=CARD, radius=0.12, name="LLM에 맡기지 않은 이유", paras=[
     P(R("판정을 LLM에 맡기지 않은 이유", bold=True, size=14)),
     P(R("회사 규정(승인번호 필수 · 검산 · 금액 비교)은 정해진 계산이라 일반 프로그램으로 충분합니다. "
         "규칙은 근거를 설명할 수 있고, 같은 입력에 같은 결과를 내고, 영수증을 외부로 보내지 않습니다.", size=12, color=INK),
-      space_before=4)], anchor="m", margin=0.2, ls=1.05)
+      space_before=4),
+    P(R("실험: 사진을 받은 LLM은 글자가 안 보이는 영수증 2장도 '정상'", size=12, bold=True, color=REVIEW), space_before=3)],
+    anchor="m", margin=0.2, ls=1.05)
 label(s, 7.85, 1.55, 4.88, "오류가 나도 감당할 수 있게")
 table(s, 7.85, 1.95, [1.4, 3.48], [
     ["평가 관점", "이 서비스의 대응"],
@@ -1169,6 +1219,69 @@ text(s, 0.6, 6.5, 12.13, 0.35,
      "※ 평가셋은 오류를 보면서 규칙을 고친 세트라 100%는 과대평가입니다(05 한계). 출처: 과제6 보고서, results/v2/metrics.json",
      size=11, color=MUTED, margin=0)
 
+# ====================================================================== 05 범용 AI(LLM) 비교 실험 (12/8)
+nv = N_VIRTUAL
+s = content_slide("05", "서비스 평가", "범용 AI 비교: 판정은 맡기지 않고, 경고에만 씁니다",
+    f"범용 AI와 직접 비교한 실험입니다. 같은 가상 {nv}건을 구글의 {LLM_NAME}에 물었습니다. "
+    "담당자가 챗봇에 영수증 사진을 올리고, 회사 판정 기준과 카드 승인금액을 붙여서 묻는 상황을 가정했습니다.\n"
+    f"왼쪽은 사진을 그대로 물은 실험 A입니다. 정확도는 {LG['correct']}/{nv}로 우리 서비스 {LO['correct']}/{nv}와 비슷했고, "
+    f"총액은 {LG['total_ok']}/{nv}로 오히려 더 잘 읽었습니다. 우리 서비스가 틀린 X02, X03, X06도 맞혔습니다. "
+    f"그런데 가장 위험한 잘못된 정상이 {len(LG['false_ok'])}건 나왔습니다. 아래 두 영수증은 색이 바랜 감열지와 썸네일 크기 사진이라 "
+    "글자가 거의 보이지 않는데, 총액을 승인금액과 똑같이 대고 '정상'이라고 답했습니다. 승인금액을 같이 주니 거기에 맞춰 버린 것으로 보입니다. "
+    "우리 서비스는 두 건 모두 담당자 확인으로 넘겼습니다.\n"
+    "오른쪽은 실험 B입니다. 사진 대신 PaddleOCR이 읽은 글자만 보내고, 판정은 규칙이 그대로 하되 "
+    "LLM과 판정이나 총액이 다르면 '담당자 확인 권장' 경고만 띄우는 보조 검토를 가정했습니다. "
+    f"규칙이 틀린 {LLM['wrong']}건 중 {len(LLM['caught'])}건에 경고가 떴고, 규칙의 유일한 잘못된 정상인 X06 현금영수증도 잡았습니다. "
+    f"규칙이 맞은 {LLM['right']}건에는 괜한 경고가 한 건도 없었습니다.\n"
+    "그래서 결론은 판정은 규칙이 하고, LLM은 경고에만 쓰는 것입니다. 다만 지금 배포한 서비스에는 넣지 않았습니다. "
+    "무료 등급은 보낸 내용이 구글 제품 개선에 쓰일 수 있고 하루 요청이 20번 안팎이라, 입력을 학습에 쓰지 않는 API로 파일럿에서 붙이겠습니다.\n"
+    f"한계도 있습니다. 가상 {nv}건을 6건씩 묶어 한 번씩만 물었기 때문에, 같은 질문을 반복했을 때 같은 답이 나오는지는 확인하지 않았습니다. "
+    "더 큰 모델인 Gemini 4 Hydrogen은 서버가 붐벼 11장만 받았고, 11장은 모두 맞혔습니다.")
+label(s, 0.6, 1.55, 6.9, f"실험 A · 영수증 사진을 그대로 물음 ({LLM_NAME})")
+bad = lambda t: [P(R(t, bold=True, color=REVIEW))]
+table(s, 0.6, 1.95, [2.9, 2.0, 2.0], [
+    ["", "우리 서비스", LLM_NAME],
+    ["판정 정확도", f"{LO['correct']}/{nv}", f"{LG['correct']}/{nv}"],
+    ["잘못된 정상 (가장 위험)", f"{len(LO['false_ok'])}건 ({', '.join(LO['false_ok'])})",
+     bad(f"{len(LG['false_ok'])}건 ({' · '.join(LG['false_ok'])})")],
+    ["문제 영수증을 걸러냄", f"{LO['caught']}/{LO['problems']}", f"{LG['caught']}/{LG['problems']}"],
+    ["총액을 정확히 읽음", f"{LO['total_ok']}/{LO['with_total']}", f"{LG['total_ok']}/{LG['with_total']}"]],
+    row_h=0.4, size=13, align=["l", "c", "c"], name="실험 A 표")
+label(s, 0.6, 4.12, 6.9, "글자가 거의 안 보이는데 '정상' ─ 총액은 승인금액과 똑같이", color=REVIEW, size=13)
+for i, (sid, what) in enumerate([("E24", "색이 바랜 감열지"), ("E27", "썸네일 크기 사진")]):
+    c, g = LLM["cases"][sid], LLM["img"][sid]
+    x = 0.6 + i * 3.5
+    picture(s, rp(c["image"]), x, 4.5, 1.25, 1.62, name=f"{sid} 영수증")
+    text(s, x + 1.38, 4.5, 2.0, 1.62, [
+        P(R(sid, bold=True, size=13), R("  " + what, size=11, color=MUTED)),
+        P(R("정답 ", size=11, color=MUTED), R(c["expected"], size=12), space_before=4),
+        P(R("LLM ", size=11, color=MUTED), R(f"{g['verdict']} · {g['total']:,}원", size=12, bold=True, color=REVIEW), space_before=2),
+        P(R("승인금액 ", size=11, color=MUTED), R(f"{c['approved']:,}원", size=12), space_before=2),
+        P(R("우리 ", size=11, color=MUTED), R(c["ours"], size=12, bold=True, color=OK), space_before=2)],
+        anchor="m", margin=0)
+label(s, 7.85, 1.55, 4.88, "실험 B · OCR 글자만 보내고, 다르면 경고만")
+text(s, 7.85, 1.92, 4.88, 0.56, "판정은 규칙이 그대로. 규칙이 자동 처리한 건에서 LLM의 판정이나 총액이 다르면 '담당자 확인 권장'",
+     size=12, color=MUTED, margin=0, ls=1.05)
+for i, (big, head, sub, fg, bg) in enumerate([
+        (f"{len(LLM['caught'])}/{LLM['wrong']}건", "규칙이 틀린 건에 경고",
+         f"{' · '.join(LLM['caught'])} ─ 규칙의 잘못된 정상 X06도 잡음", OK, OK_T),
+        (f"{LLM['noise']}/{LLM['right']}건", "규칙이 맞은 건에 괜한 경고", "담당자 일을 늘리지 않음", INDIGO, INDIGO_T)]):
+    box(s, 7.85, 2.55 + i * 1.25, 4.88, 1.13, fill=bg, radius=0.12, name=f"실험 B {head}", paras=[
+        P(R(big, size=26, bold=True, color=fg), R("   " + head, size=14, bold=True)),
+        P(R(sub, size=12, color=MUTED), space_before=2)], anchor="m", margin=0.22)
+box(s, 7.85, 5.05, 4.88, 1.07, fill=CARD, radius=0.12, name="지금 넣지 않은 이유", paras=[
+    P(R("지금 배포한 서비스에는 넣지 않음", bold=True, size=13)),
+    P(R("무료 등급은 보낸 내용이 제품 개선에 쓰일 수 있고, 하루 20번 안팎 한도 → 학습에 쓰지 않는 API로 파일럿에서",
+        size=11, color=MUTED), space_before=3)], anchor="m", margin=0.2, ls=1.05)
+box(s, 0.6, 6.24, 12.13, 0.48, fill=INK, radius=0.1, name="LLM 결론", paras=[
+    P(R("판정은 규칙, LLM은 경고만", bold=True, size=15, color=WHITE),
+      R("   ─  사진을 통째로 맡기면 못 읽는 영수증도 '정상'이 나올 수 있다", size=13, color="D5DAE0"))],
+    anchor="m", margin=(0.3, 0, 0.2, 0))
+text(s, 0.6, 6.76, 12.13, 0.26,
+     f"조건: 가상 {nv}건 · 회사 판정 기준과 승인금액을 함께 주고 6건씩 묶어 1회 질문 · 무료 등급 · 1장 평균 {LLM['sec']:.1f}초 · "
+     "Gemini 4 Hydrogen은 서버 혼잡으로 11장만(모두 정답) · results/gemini/",
+     size=10, color=MUTED, margin=0)
+
 # ====================================================================== 13. 05 처리 시간·웹 기능 테스트
 reg_txt = (f"{APP_REG[0]}/{APP_REG[2]}" if APP_REG else "TODO")
 if not APP_REG:
@@ -1256,7 +1369,8 @@ text(s, 4.5, 6.55, 8.23, 0.32, "→ 지금 단계에서는 최종 판단이 아�
 # ====================================================================== 15. 06 개선 방향·사내 적용
 s = content_slide("06", "개선 방향 · 사내 적용", "개선 방향과 단계적 사내 도입",
     "개선 방향입니다. 보고서에서 정한 우선순위대로, 먼저 검산과 금액 해석의 빈틈을 막고, 현금 결제를 걸러 X06 같은 잘못된 정상을 없애겠습니다. "
-    "서류 종류는 문서 상단에서만 확인해 안내문에 걸리는 문제를 줄이고, 처음 보는 표기에는 LLM으로 항목을 뽑는 방법을 검토합니다. "
+    "서류 종류는 문서 상단에서만 확인해 안내문에 걸리는 문제를 줄입니다. "
+    f"LLM은 판정이 아니라 보조 검토로 붙입니다. OCR 글자를 보내 규칙과 다르면 경고만 띄우는 방식으로, 실험에서 규칙이 틀린 {LLM['wrong']}건 중 {len(LLM['caught'])}건을 잡았습니다. "
     "그리고 실제 영수증을 더 모아 독립적으로 검증하고, 카드사 승인 내역과 대조하는 기능을 붙이고 싶습니다. "
     "큰 사진을 줄여서 속도를 높이는 것도 재평가를 거쳐 적용합니다.\n"
     "사내 도입은 단계적으로 합니다. 한 부서에서 한 달 동안 판정을 보조로만 쓰면서 담당자 확인 비율, 처리 시간, 잘못된 정상을 재고, "
@@ -1265,7 +1379,7 @@ label(s, 0.6, 1.55, 6.3, "AI · 서비스 개선 (보고서 4-3절 우선순위)
 imps = [("검산·금액 해석 보완", "부가세 문구 · 할인 중복 · 음수 부호"),
         ("결제수단 확인", "현금·현금영수증 → 추가 증빙 (X06)"),
         ("서류 종류는 문서 상단에서만", "안내문의 '승인취소'에 걸림 (X03)"),
-        ("LLM으로 항목 추출", "처음 보는 표기 대응, 규칙은 검산·비교만 (X02)"),
+        ("LLM 보조 검토 (경고만)", f"규칙과 다르면 경고 · 실험에서 오류 {LLM['wrong']}건 중 {len(LLM['caught'])}건"),
         ("가려진 승인번호·날짜 구분", "X04, 날짜를 승인번호로 읽는 오류"),
         ("검출 모델 재선정", "실제 영수증을 더 모아 속도·정확도 비교"),
         ("실제 영수증 독립 검증", "규칙을 고치기 전에 한 번만 평가"),
@@ -1296,8 +1410,9 @@ for i, ((h, tag, b), y, hh) in enumerate(zip(road, ys, hs)):
 # ====================================================================== 06 수업에서 배운 AI 기술의 적용 검토
 s = content_slide("06", "개선 방향 · 사내 적용", "수업에서 배운 AI 기술: 어디에, 언제 쓸 것인가",
     "수업에서 배운 AI 기술을 이 서비스에 어떻게 쓸 수 있는지 검토했습니다. 지금 버전에는 넣지 않았고, 이유와 도입 시점을 정리했습니다.\n"
-    "LLM은 처음 보는 표기에서 총액이나 승인번호를 뽑는 데 쓸 수 있습니다. 다만 같은 입력에 같은 결과가 보장되지 않고, 영수증 글자를 외부로 보내야 하므로, "
-    "규칙이 못 읽은 건에만 쓰고 뽑은 값은 규칙이 다시 검산하게 하겠습니다.\n"
+    f"LLM은 직접 실험해 봤습니다. 사진을 통째로 맡기면 못 읽는 영수증도 '정상'이 나왔지만, OCR 글자만 보내 규칙과 다를 때 경고하게 하면 "
+    f"규칙이 틀린 {LLM['wrong']}건 중 {len(LLM['caught'])}건을 괜한 경고 없이 잡았습니다. 다만 무료 등급은 보낸 내용이 제품 개선에 쓰일 수 있고 하루 한도가 작아서, "
+    "지금 버전에는 넣지 않고 입력을 학습에 쓰지 않는 API로 파일럿에서 붙이겠습니다.\n"
     "BAAI의 bge-m3 임베딩 모델은 '결제액'이나 '받을금액' 같은 처음 보는 항목 이름을 '총액'에 연결하는 데 쓸 수 있습니다. "
     "모델 파일이 약 2.3GB로 커서 무료 CPU 서버에 OCR과 함께 올리기는 부담이라, 먼저 개발 단계에서 표기 사전을 넓히는 데 쓰겠습니다.\n"
     "RandomForest는 담당자 확인으로 보낼지 정하는 위험 점수에 쓸 수 있지만, 가상 58건으로 배우면 지금 규칙을 따라 할 뿐이라 "
@@ -1312,10 +1427,10 @@ def tech(name, sub):
 
 tg = table(s, 0.6, 1.6, [2.2, 3.6, 3.55, 2.78], [
     ["기술", "이 서비스에서 쓸 곳", "지금 넣지 않은 이유", "도입 시점"],
-    [tech("LLM", "대형 언어 모델 · Agent"),
-     "처음 보는 표기에서 총액 · 승인번호 뽑기 (스트레스 X02 같은 경우)",
-     "같은 입력에 같은 결과가 보장되지 않음 · 영수증 글자를 외부로 보냄(가림 필요) · 호출 비용",
-     "규칙이 못 읽은 건에만 쓰고, 뽑은 값은 규칙이 다시 검산"],
+    [tech("LLM", f"실험함 · {LLM_NAME}"),
+     f"OCR 글자를 보고 규칙과 다르면 경고 (실험: 규칙 오류 {LLM['wrong']}건 중 {len(LLM['caught'])}건, 괜한 경고 {LLM['noise']}건)",
+     f"사진째 맡기면 못 읽어도 '정상'({len(LG['false_ok'])}건) · 무료 등급은 입력이 제품 개선에 쓰임 · 하루 20번 안팎",
+     "파일럿에서, 입력을 학습에 쓰지 않는 API로 경고에만"],
     [tech("BAAI/bge-m3", "문장 임베딩 모델"),
      "'결제액 · 받을금액' 같은 처음 보는 항목 이름을 '총액'에 연결, 서류 종류 구분",
      "모델 파일 약 2.3GB(파라미터 약 5.7억 개) → 무료 CPU 서버에 OCR과 함께 올리기 부담",
