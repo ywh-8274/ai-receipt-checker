@@ -8,7 +8,7 @@
   모델 캐시(.runtime/), 비밀값(.env), 가상환경은 구조적으로 들어갈 수 없다. 커밋하지 않은 수정은 반영되지 않으므로
   커밋한 뒤 실행한다.
 - 마지막에 ZIP 목록을 다시 검사한다: 금지 경로, 'real'이 들어간 이름(가린 그림 fig7_real_masked.png만 허용),
-  키처럼 보이는 문자열(sb_secret_, eyJ…, hf_…).
+  키처럼 보이는 문자열(AIza…, sb_secret_, eyJ…, hf_…).
 - --cardcheck: OCR API를 부르는 CardCheck(별도 저장소)도 그 저장소에 커밋된 파일만 cardcheck/ 아래에 넣는다.
   라이브러리 원본(vendor/), 배포 설정(.vercel), 비밀값(.env*), 개발 메모, 배포에서 뺀 파일은 넣지 않는다.
   경로는 내 PC마다 달라 인자로 받는다(공개 저장소에 개인 경로를 적지 않기 위해).
@@ -26,7 +26,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 SOURCE_ZIP = os.path.join(DIST, "소스코드_영수증증빙점검.zip")
 SAMPLE_ZIP = os.path.join(DIST, "샘플데이터_영수증증빙점검.zip")
-SAMPLE_PREFIXES = ("data/", "data_eval/", "data_holdout/", "data_stress/", "results/v2/", "results/gemini/")
+SAMPLE_PREFIXES = ("data/", "data_eval/", "data_holdout/", "data_stress/", "results/v2/", "results/gemini/",
+                   "results/llm_text/")
 SAMPLE_FILES = {"samples.csv", "samples_fail.csv", "samples_eval.csv", "samples_holdout.csv", "samples_stress.csv",
                 "output/S01_ocr.json", "output/S05_ocr.json", "output/S09_ocr.json",
                 "tools/supabase_schema.sql", "report/final/데이터_설명.md", "results/app_scenarios_modal.csv"}
@@ -37,7 +38,7 @@ CARDCHECK_NOTE = ("CardCheck ─ 법인카드 증빙 보완 관리 프로토타�
                   "README.md의 vendor/ 설명대로 같은 버전을 받아 넣으면 브라우저 OCR 대체 경로도 동작한다.\n")
 FORBIDDEN = re.compile(r"(^|/)(data_real|cache|\.runtime|\.gradio|dist)/|(^|/)\.env$|__pycache__")
 ALLOWED_REAL = {"report/fig7_real_masked.png", "tools/make_real_fig.py"}   # 가린 그림, 가린 그림을 만드는 코드
-SECRET = re.compile(rb"sb_secret_[A-Za-z0-9_\-]{10,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{20,}|hf_[A-Za-z0-9]{30,}")
+SECRET = re.compile(rb"AIza[A-Za-z0-9_\-]{30,}|sb_secret_[A-Za-z0-9_\-]{10,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{20,}|hf_[A-Za-z0-9]{30,}")
 
 
 def tracked_files(root=ROOT):
