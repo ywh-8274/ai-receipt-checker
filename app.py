@@ -5,7 +5,7 @@ main.py(v2, 과제6)의 OCR·판정 코드를 그대로 불러 쓴다. 규칙은
 과제6 평가 결과(results/v2/)와 같은 판정이 나온다 (tools/check_app_regression.py로 확인).
 
 실행 : python app.py   →  http://127.0.0.1:7860
-배포 : python tools/build_space.py  →  dist/hf_space/ (Hugging Face Spaces에 올릴 파일만 모음)
+배포 : modal deploy modal_app.py  →  Modal 웹 주소 (방법은 README의 배포 부분 참고)
 
 점검 이력 (선택): SUPABASE_URL, SUPABASE_KEY 환경변수가 있으면 [점검하기] 결과를 Supabase에 저장하고
   '점검 이력' 탭에서 판정별 통계, 담당자 확인 대기 목록, 담당자 처리(승인·반려·추가 증빙 요청)를 다룬다 (db.py).
