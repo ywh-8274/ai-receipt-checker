@@ -1,23 +1,45 @@
-# 영수증 증빙 점검 프로그램 (PaddleOCR)
+# 영수증 증빙 점검 서비스 (PaddleOCR + 규칙)
 
 영수증 이미지와 카드 승인금액을 넣으면, AI 모델(PaddleOCR)이 영수증 글자를 읽고
 규칙 엔진이 승인번호·검산·금액을 확인해 **정상 / 추가 증빙 필요 / 담당자 확인**으로 판정한다.
 
+## 기말 제출물 바로 보기
+
+| 항목 | 위치 |
+|---|---|
+| 웹서비스 (배포) | https://ywh-8274--receipt-checker-web.us-east.modal.run (20분 동안 쓰는 사람이 없으면 꺼져서, 첫 접속에 수십 초 걸림) |
+| 연동 서비스 CardCheck | https://card-evidence-check.vercel.app (배달 영수증 사진의 금액을 이 서비스의 `/api/read`로 읽음) |
+| 발표자료 | `report/final/기말발표_영수증증빙점검.pptx` |
+| 샘플 데이터 설명 | `report/final/데이터_설명.md` (가상 영수증 58건, 정답표, 실행 결과 파일 형식) |
+| 내 PC에서 실행 | 아래 [실행 방법](#실행-방법-windows-python-312)대로 PaddlePaddle·PaddleOCR을 설치하고 `pip install -r requirements.txt` 한 뒤 `python app.py` → http://127.0.0.1:7860 |
+
 - AI 모델: PaddleOCR 3.3.2 (PP-OCRv5 텍스트 검출 + 한국어 텍스트 인식), CPU 실행
-- 데이터: 실제 영수증 양식을 참고해 만든 가상 영수증 12건 + 오류 사례 2건 (개인정보 없음)
+- 데이터: 실제 영수증 양식을 참고해 만든 가상 영수증 58건 (과제5 14건, 평가셋 28건, 홀드아웃 10건, 스트레스 6건). 개인정보는 없다. 실제 영수증은 저장소와 제출 파일에서 뺐다.
 - AI 코딩 도구: Claude(초기 코드·데이터 생성), OpenAI Codex(설치·실행, `--threshold` 옵션 추가)
 
 ## 폴더 구조
 
 ```
-main.py               프로그램 (OCR 실행 → 줄 묶기 → 규칙 판정 → 결과 저장)
-samples.csv           샘플 12건의 입력(승인금액)과 정답 판정
-samples_fail.csv      오류 사례 2건(S13, S14)의 입력과 정답 판정
-data/                 입력 영수증 이미지
-output/               실행 결과 (글자 박스 이미지, OCR 결과 JSON, results.csv)
+main.py               판정 프로그램 (OCR 실행 → 줄 묶기 → 규칙 판정 → 결과 저장), 과제6 개선판(v2)
+app.py                웹 화면 (Gradio): 영수증 점검 탭 + 점검 이력 탭
+api.py                CardCheck용 글자 읽기 API (/api/health, /api/read)
+db.py                 점검 이력 저장 (Supabase, 선택)
+modal_app.py          배포 설정 (Modal)
+evaluate.py           세트별 평가 (과제6)
+requirements.txt      웹서비스 실행에 필요한 패키지
+v1/                   과제5 버전 (main_v1.py)
+samples*.csv          세트별 입력(승인금액)과 정답 판정
+data/                 과제5 가상 영수증 (14건, 이미지 13장: S08은 S05 이미지를 다른 승인금액으로 사용)
+data_eval/            평가셋 가상 영수증 28건
+data_holdout/         홀드아웃 가상 영수증 10건
+data_stress/          스트레스 가상 영수증 6건
+output/               과제5 실행 결과 (글자 박스 이미지, OCR 결과 JSON, results.csv)
 evidence_threshold/   신뢰도 기준값 0.85 vs 0.97 비교 실행 결과 (Codex가 --threshold 추가 후 저장)
-tools/                가상 영수증 생성 코드 (데이터 제작 방법 기록용)
-preview_all.png       샘플 입력 이미지 미리보기
+results/              평가(v1, v2, v2_mobile), 웹·배포 서버 확인, Gemini 비교 결과
+report/               과제6 보고서와 그림
+report/final/         기말 발표자료, 데이터 설명, 범용 AI 비교 질문, 화면 캡처
+tools/                데이터 생성, 평가 그림, 화면 캡처, 발표자료, 제출 ZIP 등 보조 코드
+preview_all.png       과제5 샘플 입력 이미지 미리보기
 ```
 
 ## 실행 방법 (Windows, Python 3.12)
@@ -26,8 +48,10 @@ preview_all.png       샘플 입력 이미지 미리보기
 python -m pip install paddlepaddle==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 python -m pip install paddleocr==3.3.2
 
-# (권한 오류가 날 때) 모델 캐시를 작업 폴더 안에 저장
-$env:USERPROFILE = "$PWD\.runtime"
+# 모델 캐시는 영문·숫자로만 된 경로에 둔다
+# (사용자 폴더나 작업 폴더 경로에 한글이 있으면 "Cannot open file ...inference.json" 오류가 난다)
+$env:USERPROFILE = "C:\paddle_home"
+# 작업 폴더 경로가 영문이면 $env:USERPROFILE = "$PWD\.runtime" 처럼 작업 폴더 안에 두어도 된다
 
 # 영수증 1장: 이미지 경로 + 승인금액
 python main.py data/S01_delivery_app.png 35500
@@ -94,10 +118,10 @@ v2 판정 코드(`main.py`)를 그대로 쓰는 Gradio 웹 화면(`app.py`)이�
 python -m pip install -r requirements.txt       # Windows는 paddlepaddle을 위 공식 인덱스에서 먼저 설치
 python app.py                                    # http://127.0.0.1:7860
 python tools/check_app_regression.py             # 웹 경로 판정이 과제6 결과(results/v2)와 같은지 확인 (가상 58건)
-python tools/capture_screens.py                  # 시나리오별 화면 캡처 → report/final/screens/
+python tools/capture_screens.py                  # 시나리오별 화면 캡처 → report/final/screens/ (처음 한 번: python -m pip install playwright, 브라우저는 설치된 Edge를 씀)
 python tools/make_submission.py                  # 제출용 소스코드·샘플 데이터 ZIP (커밋된 파일만)
 python tools/make_submission.py --cardcheck <CardCheck 폴더>   # 소스 ZIP에 CardCheck(커밋된 파일, vendor/ 제외)도 넣기
-python tools/check_deploy_scenarios.py           # 배포 서버(Modal) 웹 기능 시나리오 10개 → results/app_scenarios_modal.csv (이력에 저장됨)
+python tools/check_deploy_scenarios.py           # 배포 서버(Modal) 웹 기능 시나리오 11개 → results/app_scenarios_modal.csv (이력에 저장됨)
 ```
 
 점검 이력을 쓰려면 Supabase 프로젝트를 만들고, SQL Editor에서 `tools/supabase_schema.sql`을 실행한다. 그다음 저장소 폴더에 `.env` 파일(git 제외)을 만들어 아래 두 줄을 넣는다. Modal에서는 같은 두 값을 `receipt-supabase`라는 Secret으로 등록한다.
@@ -135,20 +159,20 @@ python -m venv .runtime\modal-venv; .runtime\modal-venv\Scripts\pip install moda
 | `GET /api/health` | 서버를 깨운다. CardCheck가 페이지를 열 때 부른다. |
 | `POST /api/read` | 사진(`image`, PNG·JPEG, 10MB 이하)을 받아 `{text, total, angle, sec}`을 돌려준다. `total`은 총액 줄을 찾았을 때만 들어간다. |
 
-- CardCheck 주소와 `127.0.0.1:8081`(내 PC 미리보기)에서 온 요청만 받는다(CORS).
-- IP마다 1분에 20번까지만 받는다.
+- 브라우저에서 부르는 것은 CardCheck 주소와 내 PC 미리보기(`127.0.0.1:8081`, `localhost:8081`)에만 허용한다(CORS). CORS는 다른 사이트의 웹페이지가 부르는 것만 막으므로, 주소를 아는 사람이 직접 보내는 요청(curl 등)은 받는다. 공개 API다.
+- 그래서 IP마다 1분에 20번, 10MB 이하 PNG·JPEG만 받는다. 배포 서버에서 21번째 요청이 막히고, 요청에 가짜 `X-Forwarded-For`를 넣어도 제한을 피하지 못하는 것을 확인했다(2026-12-08).
 - 받은 사진은 처리한 뒤 바로 지우고, DB에 넣지 않는다.
 - 웹 화면과 API가 OCR 엔진을 동시에 쓰지 않도록 `app.py`에서 잠금을 건다.
 - CardCheck는 서버가 25초 안에 답하지 않거나 오류가 나면 브라우저 안의 Tesseract.js로 읽는다.
 
 ### 범용 AI(LLM)와 비교 실험 (`tools/gemini_compare.py`)
 
-같은 가상 58건을 Google Gemini에 물어 우리 서비스(PaddleOCR + 규칙, `results/v2`)와 비교했다. 회사 판정 기준과 카드 승인금액을 함께 주고, 6건씩 묶어 한 번씩(1회) 물었다. 실제 영수증은 보내지 않는다. 보내기 전에 `tools/virtual_data.py`가 전체 목록을 검사해, 가상 영수증 폴더(`data`, `data_eval`, `data_holdout`, `data_stress`) 밖의 경로가 하나라도 있으면 아무것도 보내지 않고 멈춘다.
+같은 가상 58건을 Google Gemini에 물어 우리 서비스(PaddleOCR + 규칙, `results/v2`)와 비교했다. 회사 판정 기준과 카드 승인금액을 함께 주고, 건마다 한 번씩(1회)만 물었다. 하루 요청 한도 때문에 실험 A는 6건씩 묶어 보냈고(마지막 요청은 4건), 실험 B는 처음 22건(S01~E08)을 1건씩 보낸 뒤 나머지 36건을 6건씩 묶어 보냈다. 실제 영수증은 보내지 않는다. 보내기 전에 `tools/virtual_data.py`가 전체 목록을 검사해, 가상 영수증 폴더(`data`, `data_eval`, `data_holdout`, `data_stress`) 밖의 경로가 하나라도 있으면 아무것도 보내지 않고 멈춘다.
 
 ```powershell
 python tools/extract_ocr_lines.py                                               # 실험 B 준비: PaddleOCR 글자 → results/llm_text/
 python tools/gemini_compare.py --model gemini-3.5-flash --mode image --run 1 --batch 6   # 실험 A: 사진
-python tools/gemini_compare.py --model gemini-3.5-flash --mode text --run 1 --batch 6    # 실험 B: 글자만
+python tools/gemini_compare.py --model gemini-3.5-flash --mode text --run 1 --batch 6    # 실험 B: 글자만 (기록의 처음 22건은 --batch 1로 보냄)
 python tools/gemini_compare.py --model gemini-3.5-flash --report                # → results/gemini/gemini-3.5-flash/summary.md
 ```
 

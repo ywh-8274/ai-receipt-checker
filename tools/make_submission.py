@@ -32,10 +32,31 @@ SAMPLE_FILES = {"samples.csv", "samples_fail.csv", "samples_eval.csv", "samples_
                 "output/S01_ocr.json", "output/S05_ocr.json", "output/S09_ocr.json",
                 "tools/supabase_schema.sql", "report/final/데이터_설명.md", "results/app_scenarios_modal.csv"}
 CARDCHECK_SKIP = re.compile(r"^(vendor|\.vercel|study-notes|demo-evidence)/|(^|/)\.env|^CLAUDE_CODE_PROMPT\.md$")
-CARDCHECK_NOTE = ("CardCheck ─ 법인카드 증빙 보완 관리 프로토타입 (배포: https://card-evidence-check.vercel.app)\n"
-                  "배달 영수증 사진의 금액을 이 서비스의 OCR API(/api/read)로 읽는다 (reader.js).\n"
-                  "vendor/(pdf.js 3.11.174, Tesseract.js 5.1.1, Apache-2.0)는 라이브러리라 ZIP에서 뺐다. "
-                  "README.md의 vendor/ 설명대로 같은 버전을 받아 넣으면 브라우저 OCR 대체 경로도 동작한다.\n")
+CARDCHECK_VENDOR = ["pdfjs/pdf.min.js", "pdfjs/pdf.worker.min.js", "tesseract/tesseract.min.js", "tesseract/worker.min.js",
+                    "tesseract/tesseract-core-lstm.wasm.js", "tesseract/tesseract-core-simd-lstm.wasm.js",
+                    "tesseract/lang/kor.traineddata.gz", "tesseract/lang/eng.traineddata.gz"]
+CARDCHECK_NOTE = f"""CardCheck ─ 법인카드 증빙 보완 관리 프로토타입
+배포: https://card-evidence-check.vercel.app  (가장 쉬운 확인 방법)
+
+[이 서비스와의 연동]
+- 배달 영수증 사진의 금액을 영수증 점검 서비스의 OCR API(/api/read)로 읽는다 (reader.js).
+- 서버가 25초 안에 답하지 않으면 브라우저 안의 Tesseract.js로 읽는다.
+
+[ZIP에서 뺀 것]
+- vendor/ : 라이브러리 원본 8개 파일(약 14MB). pdf.js 3.11.174(pdfjs-dist), Tesseract.js 5.1.1과 한국어·영어 학습 데이터, 모두 Apache-2.0.
+- 개발용 메모와 시연용 증빙(CLAUDE_CODE_PROMPT.md, demo-evidence/, study-notes/)
+
+[내 PC에서 실행] 이 폴더에서 PowerShell로
+1. vendor/ 받기 (배포 사이트에 올린 파일과 바이트까지 같다)
+   foreach ($f in {", ".join(f'"{v}"' for v in CARDCHECK_VENDOR)}) {{ curl.exe -fsSL --create-dirs -o "vendor/$f" "https://card-evidence-check.vercel.app/vendor/$f" }}
+2. python -m http.server 8081 --bind 127.0.0.1
+3. 브라우저에서 http://127.0.0.1:8081 을 연다.
+   OCR 서버는 배포 주소와 127.0.0.1:8081·localhost:8081에서 온 요청만 받으므로 포트를 8081로 맞춘다.
+
+- vendor/가 없어도 화면, 점검 규칙, 사진 판독(OCR 서버)은 동작한다. PDF 판독과 서버가 안 될 때의 브라우저 OCR만 안 된다.
+- index.html을 더블클릭(file://)하면 화면·규칙·PDF 판독은 되지만, 사진 판독은 브라우저가 막는다.
+- 규칙 시험: node tests.js
+"""
 FORBIDDEN = re.compile(r"(^|/)(data_real|cache|\.runtime|\.gradio|dist)/|(^|/)\.env$|__pycache__")
 ALLOWED_REAL = {"report/fig7_real_masked.png", "tools/make_real_fig.py"}   # 가린 그림, 가린 그림을 만드는 코드
 SECRET = re.compile(rb"AIza[A-Za-z0-9_\-]{30,}|sb_secret_[A-Za-z0-9_\-]{10,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{20,}|hf_[A-Za-z0-9]{30,}")

@@ -1,5 +1,5 @@
 """
-배포 서버(Modal) 웹 기능 시나리오 10개 ─ 발표 '처리 시간과 웹 기능 테스트' 표의 '실제 · 시간'
+배포 서버(Modal) 웹 기능 시나리오 11개 ─ 발표 '처리 시간과 웹 기능 테스트' 표의 '실제 · 시간'
 
   python tools/check_deploy_scenarios.py            # → results/app_scenarios_modal.csv
 
