@@ -339,6 +339,10 @@ class ReceiptImage(gr.Image):
     """이미지가 아닌 파일이면 Gradio 기본 오류(임시 경로가 보이는 영어 문구) 대신 안내 문구를 띄운다.
     Gradio는 입력 전처리에서 gr.Error가 나면 그 문구를 그대로 보여 준다."""
 
+    # 이 표시가 없으면 Gradio가 화면 부품 이름을 'receiptimage'로 보내서, 브라우저가 없는 사용자 정의 부품을
+    # 찾다가 404가 나고 사진 칸이 '로딩 중'에 멈춘다. 표시가 있으면 부모(gr.Image) 화면을 그대로 쓴다.
+    is_template = True
+
     def preprocess(self, payload):
         try:
             return super().preprocess(payload)
@@ -351,6 +355,8 @@ class ReceiptImage(gr.Image):
 
 class AmountNumber(gr.Number):
     """음수처럼 최솟값을 어긴 금액도 빈칸과 같은 한국어 안내를 띄운다 (Gradio 기본은 영어 문구)."""
+
+    is_template = True   # 부모(gr.Number) 화면을 그대로 쓰게 한다 (ReceiptImage 설명 참고)
 
     def preprocess(self, payload):
         try:
