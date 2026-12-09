@@ -8,7 +8,7 @@
 | 항목 | 위치 |
 |---|---|
 | 웹서비스 (배포) | https://ywh-8274--receipt-checker-web.us-east.modal.run (20분 동안 쓰는 사람이 없으면 꺼져서, 첫 접속에 수십 초 걸림) |
-| 연동 서비스 CardCheck | https://card-evidence-check.vercel.app (배달 영수증 사진의 금액을 이 서비스의 `/api/read`로 읽음) |
+| 연동 서비스 CardCheck | https://card-evidence-check.vercel.app (배달 영수증 사진과 승인금액을 이 서비스의 `/api/read`로 보내 금액 판독과 판정·근거를 받음) |
 | 발표자료 | `report/final/기말발표_영수증증빙점검.pptx` |
 | 샘플 데이터 설명 | `report/final/데이터_설명.md` (가상 영수증 58건, 정답표, 실행 결과 파일 형식) |
 | 내 PC에서 실행 | 아래 [실행 방법](#실행-방법-windows-python-312)대로 PaddlePaddle·PaddleOCR을 설치하고 `pip install -r requirements.txt` 한 뒤 `python app.py` → http://127.0.0.1:7860 |
@@ -22,7 +22,7 @@
 ```
 main.py               판정 프로그램 (OCR 실행 → 줄 묶기 → 규칙 판정 → 결과 저장), 과제6 개선판(v2)
 app.py                웹 화면 (Gradio): 영수증 점검 탭 + 점검 이력 탭
-api.py                CardCheck용 글자 읽기 API (/api/health, /api/read)
+api.py                CardCheck용 판독·판정 API (/api/health, /api/read)
 db.py                 점검 이력 저장 (Supabase, 선택)
 modal_app.py          배포 설정 (Modal)
 evaluate.py           세트별 평가 (과제6)
@@ -163,12 +163,12 @@ python -m venv .runtime\modal-venv; .runtime\modal-venv\Scripts\pip install moda
 
 ### CardCheck용 글자 읽기 API (`api.py`)
 
-같은 서버의 `/api` 아래에 CardCheck([card-evidence-check.vercel.app](https://card-evidence-check.vercel.app))가 배달 영수증 사진의 금액을 읽을 때 부르는 API를 붙였다. 판정 규칙은 쓰지 않고 PaddleOCR 판독만 돌려준다.
+같은 서버의 `/api` 아래에 CardCheck([card-evidence-check.vercel.app](https://card-evidence-check.vercel.app))가 배달 영수증 사진을 보낼 때 부르는 API를 붙였다. 사진만 보내면 PaddleOCR 판독(글자·총액)만, 거래의 승인금액을 함께 보내면 웹 화면 [점검하기]와 같은 규칙으로 판정·근거까지 돌려준다. 이 판정은 1차 제안이고, 경비 승인은 CardCheck에서 담당자가 한다.
 
 | 주소 | 하는 일 |
 |---|---|
 | `GET /api/health` | 서버를 깨운다. CardCheck가 페이지를 열 때 부른다. |
-| `POST /api/read` | 사진(`image`, PNG·JPEG, 10MB 이하)을 받아 `{text, total, angle, sec}`을 돌려준다. `total`은 총액 줄을 찾았을 때만 들어간다. |
+| `POST /api/read` | 사진(`image`, PNG·JPEG, 10MB 이하)과 승인금액(`approved`, 원, 선택)을 받아 `{text, total, angle, sec}`을 돌려준다. `total`은 총액 줄을 찾았을 때만 들어간다. `approved`를 보내면 `verdict`(정상 / 추가 증빙 필요 / 담당자 확인)와 `reasons`(근거, 승인번호는 끝 2자리만)도 들어간다. |
 
 - 브라우저에서 부르는 것은 CardCheck 주소와 내 PC 미리보기(`127.0.0.1:8081`, `localhost:8081`)에만 허용한다(CORS). CORS는 다른 사이트의 웹페이지가 부르는 것만 막으므로, 주소를 아는 사람이 직접 보내는 요청(curl 등)은 받는다. 공개 API다.
 - 그래서 IP마다 1분에 20번, 10MB 이하 PNG·JPEG만 받는다. 배포 서버에서 21번째 요청이 막히고, 요청에 가짜 `X-Forwarded-For`를 넣어도 제한을 피하지 못하는 것을 확인했다(2026-12-08).
