@@ -38,6 +38,10 @@ import main as checker       # noqa: E402  (v2 판정 코드)
 
 ON_SPACES = bool(os.environ.get("SPACE_ID"))
 
+# 공개 시연은 읽기 전용. 인증·접근 통제가 있는 환경에서만 명시적으로 켠다.
+ALLOW_REVIEW_WRITES = os.environ.get("RECEIPT_ALLOW_REVIEW_WRITES", "0") == "1"
+REVIEW_READ_ONLY_MSG = "공개 시연에서는 처리 저장을 사용할 수 없습니다. 담당자 인증·권한 검사가 있는 환경에서만 허용하세요."
+
 # ------------------------------------------------------------------ 1. OCR 엔진 (검출 모델별로 한 번만 로딩)
 _ENGINES = {}
 _OCR_LOCK = threading.Lock()   # 웹 화면과 CardCheck API(api.py)가 같은 엔진을 쓰므로 한 번에 한 장씩 읽는다
@@ -216,6 +220,9 @@ def pick_row(evt: gr.SelectData):
 
 
 def save_review(row_id, status, memo, filter_name):
+    # 버튼 비활성화만으로는 API 직접 호출을 막지 못하므로 서버에서도 검사한다.
+    if not ALLOW_REVIEW_WRITES:
+        raise gr.Error(REVIEW_READ_ONLY_MSG)
     if not db.enabled():
         return DB_OFF_MSG, *load_history(filter_name)
     if not row_id or not status:
@@ -270,6 +277,8 @@ RULES_MD = """
 | 5 | 총액 없음 / 금액 형식 오류 / 총액 신뢰도 0.85 미만 | 담당자 확인 |
 | 6 | 검산 불일치 (공급가액+부가세, 또는 주문금액+배달비−할인 ≠ 총액) | 담당자 확인 |
 | 7 | 총액 = 승인금액이면 정상, 다르면 차액과 함께 | 정상 / 추가 증빙 필요 |
+
+검산할 세부 항목이 있으면 검산합니다. 항목이 없으면 검산을 생략하고 승인번호·총액으로 판단하므로, 정상 판정이 항상 검산 완료를 뜻하지는 않습니다.
 """
 
 EVAL_MD = """
@@ -305,7 +314,9 @@ def build_ui():
 
 HISTORY_INTRO = """
 [점검하기]로 점검한 결과가 DB(Supabase)에 쌓입니다. **담당자 확인**으로 판정된 건은 '확인 대기'로 들어오고,
-담당자가 원본을 보고 승인·반려·추가 증빙 요청으로 처리합니다. 이미지와 OCR 전체 글자는 저장하지 않고, 승인번호는 끝 2자리만 남깁니다.
+담당자 처리 기능은 기본적으로 차단되어 있습니다. **현재는 로그인·역할 구분이 없어 이력 조회는 공개됩니다.**
+가상 데이터 시연에만 사용하고, 실제 업무에서는 조회·저장 모두 인증·권한 검사를 먼저 적용해야 합니다.
+이미지와 OCR 전체 글자는 DB에 저장하지 않고, 승인번호는 끝 2자리만 남깁니다.
 """
 
 
@@ -318,11 +329,13 @@ def history_tab():
     stats_md = gr.Markdown(elem_id="hist-stats")
     hist = gr.Dataframe(headers=HIST_HEADERS, interactive=False, wrap=True, max_height=480, elem_id="hist-table")
     gr.Markdown("#### 담당자 처리 — 표에서 줄을 누르면 번호가 채워집니다")
+    if not ALLOW_REVIEW_WRITES:
+        gr.Markdown("**읽기 전용 시연:** 처리 저장은 기본 차단되어 있습니다.")
     with gr.Row():
         rid = gr.Number(label="이력 번호", precision=0, scale=1, elem_id="review-id")
         status = gr.Radio(["승인", "반려", "추가 증빙 요청"], label="처리 결과", scale=2, elem_id="review-status")
         memo = gr.Textbox(label="메모", placeholder="예: 원본 확인, 총액 33,000원 맞음", scale=3, elem_id="review-memo")
-    save = gr.Button("처리 저장", variant="primary", elem_id="review-save")
+    save = gr.Button("처리 저장", variant="primary", elem_id="review-save", interactive=ALLOW_REVIEW_WRITES)
     done = gr.Markdown(elem_id="review-result")
     refresh.click(load_history, flt, [stats_md, hist])
     flt.change(load_history, flt, [stats_md, hist])
