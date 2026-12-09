@@ -4,7 +4,7 @@
 create table if not exists public.receipt_checks (
   id               bigint generated always as identity primary key,
   created_at       timestamptz not null default now(),
-  source           text not null check (source in ('upload', 'example')),  -- 직접 올림 / 예시 영수증
+  source           text not null check (source in ('upload', 'example', 'cardcheck')),  -- 직접 올림 / 예시 영수증 / CardCheck API
   image_sha1       text not null,       -- 이미지 지문: 같은 영수증 중복 제출 확인용 (이미지 자체는 저장 안 함)
   approved_amount  integer not null,    -- 카드 승인금액 (입력)
   total_amount     integer,             -- 영수증에서 읽은 총액 (못 읽으면 null)
@@ -32,3 +32,8 @@ alter table public.receipt_checks enable row level security;
 -- 2026-05-30 이후 만든 Supabase 프로젝트는 public 표를 Data API에 자동으로 열어 주지 않는다.
 -- 서버용 secret key가 쓰는 service_role에만 필요한 권한을 준다 (anon·authenticated에는 주지 않는다).
 grant select, insert, update on public.receipt_checks to service_role;
+
+-- 이미 표를 만든 경우: CardCheck API 판정도 저장하려면 아래 두 줄을 한 번 실행한다.
+-- alter table public.receipt_checks drop constraint receipt_checks_source_check;
+-- alter table public.receipt_checks add constraint receipt_checks_source_check
+--   check (source in ('upload', 'example', 'cardcheck'));

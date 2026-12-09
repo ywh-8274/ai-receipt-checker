@@ -6,11 +6,13 @@ CardCheck(https://card-evidence-check.vercel.app)가 부르는 영수증 글자 
                       → {"text": 줄별 글자, "total": 규칙이 읽은 총액 또는 null, "angle": 방향 보정, "sec": 처리 시간}
                         approved를 보내면 웹 화면 [점검하기]와 같은 판정도 함께 돌려준다:
                         "verdict"(정상 / 추가 증빙 필요 / 담당자 확인), "reasons"(판정 근거)
+                        이 판정은 웹 화면과 같은 점검 이력(Supabase)에 경로 "cardcheck"로 남는다.
 
 - CardCheck는 배달 영수증 사진과 거래의 승인금액을 보내 판정·근거를 받아 화면에 보여 준다.
   이 판정은 1차 제안이고, 경비 승인·반려는 CardCheck에서 담당자가 한다.
 - 근거 문장의 승인번호는 끝 2자리만 남기고 가린다(점검 이력 DB와 같은 규칙).
-- 받은 사진은 임시 파일로만 쓰고 바로 지운다. 점검 이력 DB에 넣지 않고, 읽은 글자를 로그에 남기지 않는다.
+- 받은 사진은 임시 파일로만 쓰고 바로 지운다. 이력에는 웹 화면과 같은 항목(판정·금액·근거·이미지 지문)만 남고,
+  사진·OCR 전체 글자는 저장하지 않으며 읽은 글자를 로그에 남기지 않는다. 승인금액 없이 부르면 이력에 남기지 않는다.
 - 브라우저에서는 CardCheck 주소와 로컬 미리보기 주소만 부를 수 있다(CORS).
 - 공개 주소라 누구나 부를 수 있으므로 IP마다 1분에 RATE_LIMIT번까지만 받는다. 서버는 최대 1대(modal_app.py)라 비용도 그 안에서 묶인다.
 """
@@ -84,6 +86,11 @@ def create(svc):
             with os.fdopen(fd, "wb") as fp:
                 fp.write(data)
             r = svc.inspect_receipt(path, approved, "server")   # approved가 0이면 판정은 돌려주지 않는다
+            if approved > 0:    # 웹 화면 [점검하기]와 같은 점검 이력에 남긴다 (지문을 계산하려고 사진을 지우기 전에)
+                try:
+                    svc.save_history(path, approved, r, source="cardcheck")   # DB가 없거나 실패해도 응답은 그대로
+                except Exception as e:
+                    print(f"[api] 이력 저장 실패: {type(e).__name__}", flush=True)
         except Exception as e:
             print(f"[api] 판독 실패: {type(e).__name__}", flush=True)   # 내용은 로그에 남기지 않음
             raise HTTPException(422, "이미지를 읽지 못했습니다.")
@@ -94,7 +101,7 @@ def create(svc):
         out = {"text": "\n".join(" ".join(t for t, _, _ in line) for line in r["lines"]),
                "total": total[0] if total and total[3] else None,
                "angle": r["angle"], "sec": round(r["sec"], 2)}
-        if approved > 0:          # 웹 화면 [점검하기]와 같은 판정. 점검 이력 DB에는 넣지 않는다
+        if approved > 0:          # 웹 화면 [점검하기]와 같은 판정
             out["verdict"] = r["verdict"]
             out["reasons"] = [svc.db.mask_approval(x) for x in r["reasons"]]
         return out

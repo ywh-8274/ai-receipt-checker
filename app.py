@@ -132,13 +132,14 @@ def image_sha1(path):
     return h.hexdigest()
 
 
-def save_history(image_path, approved, r):
-    """점검 결과를 DB에 저장하고 화면에 붙일 한 줄을 돌려준다. DB가 없거나 실패해도 점검 결과는 그대로 보여 준다."""
+def save_history(image_path, approved, r, source=None):
+    """점검 결과를 DB에 저장하고 화면에 붙일 한 줄을 돌려준다. DB가 없거나 실패해도 점검 결과는 그대로 보여 준다.
+    source: 웹 화면은 비워 두면 예시/직접 올림으로 정하고, CardCheck API(api.py)는 "cardcheck"를 넘긴다."""
     if not db.enabled():
         return ""
     tot = r["fields"].get("총액")
     sha = image_sha1(image_path)
-    rec = {"source": "example" if sha in EXAMPLE_SHA1 else "upload", "image_sha1": sha,
+    rec = {"source": source or ("example" if sha in EXAMPLE_SHA1 else "upload"), "image_sha1": sha,
            "approved_amount": approved, "total_amount": tot[0] if tot and tot[3] else None,
            "total_conf": round(tot[1], 4) if tot else None, "approval_found": bool(r["fields"].get("승인번호")),
            "verdict": r["verdict"], "reasons": r["reasons"], "det": r["det"], "sec": round(r["sec"], 2),
@@ -185,7 +186,8 @@ def check_and_save(image_path, approved, fast):
 
 
 # ------------------------------------------------------------------ 2-1. 점검 이력 탭 (Supabase)
-HIST_HEADERS = ["번호", "시각", "판정", "승인금액", "판독 총액", "처리 상태", "근거", "담당자 메모"]
+HIST_HEADERS = ["번호", "시각", "경로", "판정", "승인금액", "판독 총액", "처리 상태", "근거", "담당자 메모"]
+SOURCE_LABEL = {"upload": "웹 업로드", "example": "웹 예시", "cardcheck": "CardCheck"}
 DB_OFF_MSG = ("DB가 연결되지 않았습니다. `SUPABASE_URL`, `SUPABASE_KEY` 환경변수를 설정하면 점검 이력이 저장됩니다 "
               "(테이블: `tools/supabase_schema.sql`).")
 
@@ -205,7 +207,7 @@ def load_history(filter_name):
     stats_md = (f"전체 **{n}건** · 정상 {bv.get('정상', 0)} · 추가 증빙 필요 {bv.get('추가 증빙 필요', 0)} · "
                 f"담당자 확인 {bv.get('담당자 확인', 0)} · 자동 분류 비율 **{auto:.0%}** · "
                 f"확인 대기 **{s['waiting']}건** · 평균 처리 시간 {s['avg_sec']:.1f}초")
-    table = [[x["id"], db.kst(x["created_at"]), x["verdict"], f"{x['approved_amount']:,}",
+    table = [[x["id"], db.kst(x["created_at"]), SOURCE_LABEL.get(x["source"], x["source"]), x["verdict"], f"{x['approved_amount']:,}",
               f"{x['total_amount']:,}" if x["total_amount"] is not None else "-", x["review_status"],
               x["reasons"], x["review_memo"] or ""] for x in rows]
     return stats_md, table
